@@ -42,6 +42,7 @@ class TaskCreate(BaseModel):
     priority: str = Field("Medium", examples=["High"])
     deadline: Optional[date] = Field(None, examples=["2026-03-10"])
     status: str = Field("Pending", examples=["Pending"])
+    task_health: Optional[str] = Field("On Track", examples=["On Track"])
     comments: Optional[str] = None
     transcript: Optional[str] = None
     audio_file_url: Optional[str] = None
@@ -61,6 +62,7 @@ class TaskUpdate(BaseModel):
     priority: Optional[str] = None
     deadline: Optional[date] = None
     status: Optional[str] = None
+    task_health: Optional[str] = None
     comments: Optional[str] = None
     review_required: Optional[bool] = None
 

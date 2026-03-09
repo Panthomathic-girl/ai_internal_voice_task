@@ -13,6 +13,9 @@ const CreateTask = () => {
         task_type: 'Proposal',
         priority: 'Medium',
         deadline: '',
+        status: 'Pending',
+        task_health: 'On Track',
+        comments: '',
     });
     const [members, setMembers] = useState([]);
     const [error, setError] = useState('');
@@ -160,6 +163,51 @@ const CreateTask = () => {
                                     <option>Prototype</option>
                                 </select>
                             </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
+                                    <AlertCircle size={16} /> Task Health
+                                </label>
+                                <select
+                                    className="input-field"
+                                    value={formData.task_health}
+                                    onChange={(e) => setFormData({ ...formData, task_health: e.target.value })}
+                                >
+                                    <option>On Track</option>
+                                    <option>At Risk</option>
+                                    <option>Overdue</option>
+                                    <option>No Deadline</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
+                                    <Tag size={16} /> Team
+                                </label>
+                                <select
+                                    className="input-field"
+                                    value={formData.team}
+                                    onChange={(e) => setFormData({ ...formData, team: e.target.value })}
+                                >
+                                    <option value="">Select Team</option>
+                                    <option>Dina</option>
+                                    <option>Akash</option>
+                                    <option>Surya</option>
+                                    <option>Internal</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-semibold text-gray-700 mb-1">Comments</label>
+                            <textarea
+                                className="input-field min-h-[80px]"
+                                placeholder="Add comments or status updates..."
+                                value={formData.comments}
+                                onChange={(e) => setFormData({ ...formData, comments: e.target.value })}
+                            />
                         </div>
 
                         <div>
