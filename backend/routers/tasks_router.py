@@ -11,8 +11,11 @@ Maps the product roadmap's task management requirements:
 - GET    /tasks/export  → Export tasks to CSV
 
 All endpoints enforce role-based data isolation:
-- Leadership/Admin see all tasks
-- Assignees see only tasks assigned to them
+- Admin / Cross-team Leadership (Saran): See all tasks across all teams
+- Team-specific Leadership (Dinakaran, Akash): See only tasks they assigned
+- Assignees: See only tasks assigned to them
+
+All leadership & admin users can edit/create/delete tasks regardless of visibility.
 """
 
 import uuid

@@ -33,26 +33,28 @@ import enum
 
 class TaskPriority(str, enum.Enum):
     """Priority levels for tasks."""
-    HIGH = "High"
-    MEDIUM = "Medium"
-    LOW = "Low"
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
 
 
 class TaskStatus(str, enum.Enum):
     """Status lifecycle of a task."""
-    PENDING = "Pending"
+    COMPLETED = "COMPLETED"
     WIP = "WIP"
-    COMPLETED = "Completed"
-    BLOCKED = "Blocked"
-    CANCELLED = "Cancelled"
+    MOVING_SLOW = "MOVING_SLOW"
+    OVERDUE = "OVERDUE"
+    PENDING = "PENDING"
+    BLOCKED = "BLOCKED"
+    CANCELLED = "CANCELLED"
 
 
 class TaskHealth(str, enum.Enum):
     """Computed health indicator based on deadline and status."""
-    ON_TRACK = "On Track"
-    AT_RISK = "At Risk"
-    OVERDUE = "Overdue"
-    NO_DEADLINE = "No Deadline"
+    ON_TRACK = "ON_TRACK"
+    AT_RISK = "AT_RISK"
+    OVERDUE = "OVERDUE"
+    NO_DEADLINE = "NO_DEADLINE"
 
 
 class Task(Base):

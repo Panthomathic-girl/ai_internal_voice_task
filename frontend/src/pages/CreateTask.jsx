@@ -11,10 +11,10 @@ const CreateTask = () => {
         team: '',
         account_name: '',
         task_type: 'Proposal',
-        priority: 'Medium',
+        priority: 'MEDIUM',
         deadline: '',
-        status: 'Pending',
-        task_health: 'On Track',
+        status: 'WIP',
+        task_health: 'ON_TRACK',
         comments: '',
     });
     const [members, setMembers] = useState([]);
@@ -168,22 +168,6 @@ const CreateTask = () => {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
-                                    <AlertCircle size={16} /> Task Health
-                                </label>
-                                <select
-                                    className="input-field"
-                                    value={formData.task_health}
-                                    onChange={(e) => setFormData({ ...formData, task_health: e.target.value })}
-                                >
-                                    <option>On Track</option>
-                                    <option>At Risk</option>
-                                    <option>Overdue</option>
-                                    <option>No Deadline</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
                                     <Tag size={16} /> Team
                                 </label>
                                 <select
@@ -198,6 +182,62 @@ const CreateTask = () => {
                                     <option>Internal</option>
                                 </select>
                             </div>
+
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
+                                    <Tag size={16} /> Status
+                                </label>
+                                <select
+                                    className="input-field"
+                                    value={formData.status}
+                                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                >
+                                    <option value="WIP">WIP</option>
+                                    <option value="COMPLETED">Completed</option>
+                                    <option value="MOVING_SLOW">Moving Slow</option>
+                                    <option value="OVERDUE">Overdue</option>
+                                    <option value="PENDING">Pending</option>
+                                    <option value="BLOCKED">Blocked</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
+                                    <AlertCircle size={16} /> Task Health
+                                </label>
+                                <select
+                                    className="input-field"
+                                    value={formData.task_health}
+                                    onChange={(e) => setFormData({ ...formData, task_health: e.target.value })}
+                                >
+                                    <option value="ON_TRACK">On Track</option>
+                                    <option value="AT_RISK">At Risk</option>
+                                    <option value="OVERDUE">Overdue</option>
+                                    <option value="NO_DEADLINE">No Deadline</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
+                                    <Flag size={16} /> Priority
+                                </label>
+                                <div className="flex gap-4">
+                                    {['HIGH', 'MEDIUM', 'LOW'].map((p) => (
+                                        <label key={p} className="flex items-center gap-2 cursor-pointer group">
+                                            <input
+                                                type="radio"
+                                                name="priority"
+                                                className="w-4 h-4 text-primary-600 border-gray-300 focus:ring-primary-500"
+                                                checked={formData.priority === p}
+                                                onChange={() => setFormData({ ...formData, priority: p })}
+                                            />
+                                            <span className={`text-sm ${formData.priority === p ? 'text-primary-600 font-bold' : 'text-gray-600'}`}>{p}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
                         </div>
 
                         <div>
@@ -208,26 +248,6 @@ const CreateTask = () => {
                                 value={formData.comments}
                                 onChange={(e) => setFormData({ ...formData, comments: e.target.value })}
                             />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
-                                <Flag size={16} /> Priority
-                            </label>
-                            <div className="flex gap-4">
-                                {['High', 'Medium', 'Low'].map((p) => (
-                                    <label key={p} className="flex items-center gap-2 cursor-pointer group">
-                                        <input
-                                            type="radio"
-                                            name="priority"
-                                            className="w-4 h-4 text-primary-600 border-gray-300 focus:ring-primary-500"
-                                            checked={formData.priority === p}
-                                            onChange={() => setFormData({ ...formData, priority: p })}
-                                        />
-                                        <span className={`text-sm ${formData.priority === p ? 'text-primary-600 font-bold' : 'text-gray-600'}`}>{p}</span>
-                                    </label>
-                                ))}
-                            </div>
                         </div>
                     </div>
 

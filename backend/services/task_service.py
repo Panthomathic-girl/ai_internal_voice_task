@@ -37,14 +37,16 @@ class TaskService:
         """
         # Map priority string to enum
         try:
-            priority_enum = TaskPriority(task_data.priority)
-        except ValueError:
+            val = task_data.priority.upper() if task_data.priority else "MEDIUM"
+            priority_enum = TaskPriority(val)
+        except (ValueError, AttributeError):
             priority_enum = TaskPriority.MEDIUM
 
         # Map status string to enum
         try:
-            status_enum = TaskStatus(task_data.status)
-        except ValueError:
+            val = task_data.status.upper() if task_data.status else "PENDING"
+            status_enum = TaskStatus(val)
+        except (ValueError, AttributeError):
             status_enum = TaskStatus.PENDING
 
         # Generate sequential display ID for the team
@@ -93,13 +95,16 @@ class TaskService:
     ) -> Optional[Task]:
         """
         Fetch a task by ID with user-level access control.
-        Leadership/Admin can see all tasks.
-        Assignees can only see tasks assigned to them.
+        - Admin and cross-team leadership (Saran): can see all tasks.
+        - Team-specific leadership (Dinakaran, Akash): can see tasks they assigned.
+        - Assignees: can only see tasks assigned to them.
         """
         query = select(Task).where(Task.id == task_id)
 
         if user.role.value == "assignee":
             query = query.where(Task.assigned_to == user.id)
+        elif user.role.value == "leadership" and user.team != "cross-team":
+            query = query.where(Task.assigned_by == user.id)
 
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
@@ -121,10 +126,18 @@ class TaskService:
         query = select(Task)
         count_query = select(func.count()).select_from(Task)
 
-        # ── Data isolation for assignees ──
-        if current_user and current_user.role.value == "assignee":
-            query = query.where(Task.assigned_to == current_user.id)
-            count_query = count_query.where(Task.assigned_to == current_user.id)
+        # ── Data isolation ──
+        # Assignees: only see tasks assigned to them
+        # Leadership with team 'cross-team' (Saran): sees ALL tasks
+        # Leadership with specific team (Dinakaran, Akash): sees only tasks they assigned
+        if current_user:
+            if current_user.role.value == "assignee":
+                query = query.where(Task.assigned_to == current_user.id)
+                count_query = count_query.where(Task.assigned_to == current_user.id)
+            elif current_user.role.value == "leadership" and current_user.team != "cross-team":
+                query = query.where(Task.assigned_by == current_user.id)
+                count_query = count_query.where(Task.assigned_by == current_user.id)
+            # Admin and cross-team leadership (Saran) see everything
 
         # ── Apply filters ──
         if filters.assigned_to:
@@ -258,21 +271,25 @@ class TaskService:
         # Handle enum conversions
         if "priority" in update_dict and update_dict["priority"] is not None:
             try:
-                update_dict["priority"] = TaskPriority(update_dict["priority"])
+                val = str(update_dict["priority"]).upper()
+                update_dict["priority"] = TaskPriority(val)
             except ValueError:
                 update_dict["priority"] = TaskPriority.MEDIUM
 
         if "status" in update_dict and update_dict["status"] is not None:
             try:
-                update_dict["status"] = TaskStatus(update_dict["status"])
+                val = str(update_dict["status"]).upper()
+                update_dict["status"] = TaskStatus(val)
             except ValueError:
                 del update_dict["status"]
 
         for field, value in update_dict.items():
             setattr(task, field, value)
 
-        # Recompute health after update
-        task.task_health = task.compute_health()
+        # Recompute health ONLY if not manually updated
+        if "task_health" not in update_dict:
+            task.task_health = task.compute_health()
+            
         task.last_updated = datetime.now(timezone.utc)
 
         await self.db.commit()
@@ -324,23 +341,32 @@ class TaskService:
     ) -> dict:
         """
         Get task counts by status for dashboard summary cards.
-        Respects data isolation for assignees.
+        Respects data isolation:
+        - Assignees: see only their own counts.
+        - Team-specific leadership (Dinakaran, Akash): see only tasks they assigned.
+        - Cross-team leadership (Saran) and Admin: see all.
         """
         summary = {}
         for status in TaskStatus:
             query = select(func.count()).select_from(Task).where(
                 Task.status == status
             )
-            if current_user and current_user.role.value == "assignee":
-                query = query.where(Task.assigned_to == current_user.id)
+            if current_user:
+                if current_user.role.value == "assignee":
+                    query = query.where(Task.assigned_to == current_user.id)
+                elif current_user.role.value == "leadership" and current_user.team != "cross-team":
+                    query = query.where(Task.assigned_by == current_user.id)
 
             result = await self.db.execute(query)
             summary[status.value] = result.scalar()
 
         # Total count
         total_query = select(func.count()).select_from(Task)
-        if current_user and current_user.role.value == "assignee":
-            total_query = total_query.where(Task.assigned_to == current_user.id)
+        if current_user:
+            if current_user.role.value == "assignee":
+                total_query = total_query.where(Task.assigned_to == current_user.id)
+            elif current_user.role.value == "leadership" and current_user.team != "cross-team":
+                total_query = total_query.where(Task.assigned_by == current_user.id)
 
         total_result = await self.db.execute(total_query)
         summary["Total"] = total_result.scalar()

@@ -39,10 +39,10 @@ class TaskCreate(BaseModel):
     team: Optional[str] = Field(None, examples=["Dina"])
     account_name: Optional[str] = Field(None, examples=["Pro-metric"])
     task_type: Optional[str] = Field(None, examples=["Proposal"])
-    priority: str = Field("Medium", examples=["High"])
+    priority: str = Field("MEDIUM", examples=["HIGH"])
     deadline: Optional[date] = Field(None, examples=["2026-03-10"])
-    status: str = Field("Pending", examples=["Pending"])
-    task_health: Optional[str] = Field("On Track", examples=["On Track"])
+    status: str = Field("PENDING", examples=["PENDING"])
+    task_health: Optional[str] = Field("ON_TRACK", examples=["ON_TRACK"])
     comments: Optional[str] = None
     transcript: Optional[str] = None
     audio_file_url: Optional[str] = None

@@ -26,9 +26,19 @@ const Dashboard = () => {
 
     useEffect(() => {
         fetchData();
-        fetchMembers();
+        fetchAllUsers();
         fetchSummary();
     }, [filters]);
+
+    const fetchAllUsers = async () => {
+        try {
+            // Fetch all users for dropdowns
+            const response = await api.get('/users/', { params: { page_size: 100 } });
+            setMembers(response.data.users);
+        } catch (error) {
+            console.error('Error fetching all users:', error);
+        }
+    };
 
     const fetchData = async () => {
         try {
@@ -50,12 +60,27 @@ const Dashboard = () => {
         }
     };
 
-    const fetchMembers = async () => {
+
+    const handleUpdateTask = async (taskId, field, value) => {
         try {
-            const response = await api.get('/users/', { params: { role: 'assignee' } });
-            setMembers(response.data.users);
+            await api.patch(`/tasks/${taskId}`, { [field]: value });
+            // Update local state
+            setTasks(prevTasks => prevTasks.map(t => {
+                if (t.id === taskId) {
+                    if (field === 'assigned_to') {
+                        const member = members.find(m => m.id === value);
+                        return { ...t, assigned_to: value, assignee: member };
+                    }
+                    if (field === 'assigned_by') {
+                        const member = members.find(m => m.id === value);
+                        return { ...t, assigned_by: value, assigner: member };
+                    }
+                    return { ...t, [field]: value };
+                }
+                return t;
+            }));
         } catch (error) {
-            console.error('Error fetching members:', error);
+            console.error(`Error updating task ${field}:`, error);
         }
     };
 
@@ -85,20 +110,33 @@ const Dashboard = () => {
 
     const getPriorityBadge = (priority) => {
         const classes = {
-            'High': 'badge-high',
-            'Medium': 'badge-medium',
-            'Low': 'badge-low'
+            'HIGH': 'badge-high',
+            'MEDIUM': 'badge-medium',
+            'LOW': 'badge-low'
         };
-        return <span className={`badge ${classes[priority] || 'badge-low'}`}>{priority}</span>;
+        const p = priority || 'LOW';
+        return <span className={`badge ${classes[p] || 'badge-low'}`}>{p}</span>;
     };
 
     const getStatusBadge = (status) => {
         const base = "badge ";
         const s = status || '';
-        if (s === 'Completed') return <span className={base + "status-completed"}>Completed</span>;
-        if (s === 'In Progress' || s === 'WIP') return <span className={base + "status-in-progress"}>WIP</span>;
-        if (s === 'Blocked') return <span className={base + "status-blocked"}>Blocked</span>;
+        if (s === 'COMPLETED') return <span className={base + "status-completed"}>Completed</span>;
+        if (s === 'WIP') return <span className={base + "status-in-progress"}>WIP</span>;
+        if (s === 'MOVING_SLOW') return <span className={base + "status-moving-slow"}>Moving Slow</span>;
+        if (s === 'OVERDUE') return <span className={base + "status-overdue"}>Overdue</span>;
+        if (s === 'PENDING') return <span className={base + "status-pending"}>Pending</span>;
         return <span className={base + "status-assigned"}>{s || '-'}</span>;
+    };
+
+    const getHealthBadge = (health) => {
+        const base = "badge ";
+        const h = health || '';
+        if (h === 'ON_TRACK') return <span className={base + "health-on-track"}>On Track</span>;
+        if (h === 'AT_RISK') return <span className={base + "health-at-risk"}>At Risk</span>;
+        if (h === 'OVERDUE') return <span className={base + "health-overdue"}>Overdue</span>;
+        if (h === 'NO_DEADLINE') return <span className={base + "health-no-deadline"}>No Deadline</span>;
+        return <span className={base + "status-assigned"}>{h || '-'}</span>;
     };
 
     return (
@@ -112,6 +150,55 @@ const Dashboard = () => {
                     <Download size={16} />
                     Export CSV
                 </button>
+            </div>
+
+            {/* Summary Stats */}
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm border-t-4 border-t-slate-400">
+                    <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Total Tasks</div>
+                    <div className="flex items-center justify-between">
+                        <div className="text-2xl font-bold text-gray-900">{summary.Total || 0}</div>
+                        <div className="p-1.5 bg-slate-50 text-slate-500 rounded-lg">
+                            <MoreVertical size={16} />
+                        </div>
+                    </div>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm border-t-4 border-t-[#BF9000]">
+                    <div className="text-[10px] font-bold text-[#BF9000] uppercase tracking-wider mb-1">In Progress (WIP)</div>
+                    <div className="flex items-center justify-between">
+                        <div className="text-2xl font-bold text-gray-900">{summary.WIP || 0}</div>
+                        <div className="p-1.5 bg-amber-50 text-[#BF9000] rounded-lg">
+                            <Clock size={16} />
+                        </div>
+                    </div>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm border-t-4 border-t-[#38761D]">
+                    <div className="text-[10px] font-bold text-[#38761D] uppercase tracking-wider mb-1">Completed</div>
+                    <div className="flex items-center justify-between">
+                        <div className="text-2xl font-bold text-gray-900">{summary.COMPLETED || 0}</div>
+                        <div className="p-1.5 bg-emerald-50 text-[#38761D] rounded-lg">
+                            <CheckCircle2 size={16} />
+                        </div>
+                    </div>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm border-t-4 border-t-[#990000]">
+                    <div className="text-[10px] font-bold text-[#990000] uppercase tracking-wider mb-1">Overdue</div>
+                    <div className="flex items-center justify-between">
+                        <div className="text-2xl font-bold text-gray-900">{summary.OVERDUE || 0}</div>
+                        <div className="p-1.5 bg-red-50 text-[#990000] rounded-lg">
+                            <AlertCircle size={16} />
+                        </div>
+                    </div>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm border-t-4 border-t-gray-400">
+                    <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Pending</div>
+                    <div className="flex items-center justify-between">
+                        <div className="text-2xl font-bold text-gray-900">{summary.PENDING || 0}</div>
+                        <div className="p-1.5 bg-gray-50 text-gray-500 rounded-lg">
+                            <PauseCircle size={16} />
+                        </div>
+                    </div>
+                </div>
             </div>
 
             {/* Filters */}
@@ -146,11 +233,13 @@ const Dashboard = () => {
                         value={filters.status}
                         onChange={(e) => setFilters({ ...filters, status: e.target.value })}
                     >
-                        <option>All Statuses</option>
-                        <option>Assigned</option>
-                        <option>In Progress</option>
-                        <option>Completed</option>
-                        <option>Blocked</option>
+                        <option value="All Statuses">All Statuses</option>
+                        <option value="WIP">WIP</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="MOVING_SLOW">Moving Slow</option>
+                        <option value="OVERDUE">Overdue</option>
+                        <option value="PENDING">Pending</option>
+                        <option value="BLOCKED">Blocked</option>
                     </select>
                 </div>
             </div>
@@ -199,13 +288,45 @@ const Dashboard = () => {
                                             {format(new Date(task.date_assigned), 'M-d-yyyy')}
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
-                                            {task.team || '-'}
+                                            <select
+                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                value={task.team || ''}
+                                                onChange={(e) => handleUpdateTask(task.id, 'team', e.target.value)}
+                                            >
+                                                <option value="">Select Team</option>
+                                                <option>Dina</option>
+                                                <option>Akash</option>
+                                                <option>Surya</option>
+                                                <option>Internal</option>
+                                            </select>
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
                                             {task.account_name || '-'}
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
-                                            {task.task_type || '-'}
+                                            <select
+                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px] max-w-[100px]"
+                                                value={task.task_type || ''}
+                                                onChange={(e) => handleUpdateTask(task.id, 'task_type', e.target.value)}
+                                            >
+                                                <option>Pre-sales Call/Meeting</option>
+                                                <option>RFP</option>
+                                                <option>Proposal</option>
+                                                <option>Delivery</option>
+                                                <option>Escalation</option>
+                                                <option>Email Reply</option>
+                                                <option>Profile Sourcing</option>
+                                                <option>Resource Allocation</option>
+                                                <option>Sign off</option>
+                                                <option>Contracts</option>
+                                                <option>Payment follow up</option>
+                                                <option>Kick off Meeting</option>
+                                                <option>Client Meeting setup/Invite</option>
+                                                <option>Follow up</option>
+                                                <option>Project Status</option>
+                                                <option>Approach/Plan</option>
+                                                <option>Prototype</option>
+                                            </select>
                                         </td>
                                         <td className="px-4 py-3 max-w-xs">
                                             <div className="text-[11px] font-medium text-gray-900 leading-snug">
@@ -218,19 +339,59 @@ const Dashboard = () => {
                                             )}
                                         </td>
                                         <td className="px-4 py-3 text-[11px] font-semibold text-gray-900">
-                                            {task.assignee?.full_name || 'Unassigned'}
+                                            <select
+                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px] font-semibold"
+                                                value={task.assigned_to || ''}
+                                                onChange={(e) => handleUpdateTask(task.id, 'assigned_to', e.target.value)}
+                                            >
+                                                <option value="">Unassigned</option>
+                                                {members.map(m => (
+                                                    <option key={m.id} value={m.id}>{m.full_name}</option>
+                                                ))}
+                                            </select>
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
-                                            {task.assigner?.full_name || 'System'}
+                                            <select
+                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                value={task.assigned_by || ''}
+                                                onChange={(e) => handleUpdateTask(task.id, 'assigned_by', e.target.value)}
+                                            >
+                                                <option value="">System</option>
+                                                {members.map(m => (
+                                                    <option key={m.id} value={m.id}>{m.full_name}</option>
+                                                ))}
+                                            </select>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
-                                            {getPriorityBadge(task.priority)}
+                                            <select
+                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                value={task.priority}
+                                                onChange={(e) => handleUpdateTask(task.id, 'priority', e.target.value)}
+                                            >
+                                                <option value="HIGH">High</option>
+                                                <option value="MEDIUM">Medium</option>
+                                                <option value="LOW">Low</option>
+                                            </select>
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-500 whitespace-nowrap">
                                             {task.deadline ? format(new Date(task.deadline), 'M-d-yyyy') : '-'}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
-                                            {getStatusBadge(task.status)}
+                                            <select
+                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                value={task.status}
+                                                onChange={(e) => handleUpdateTask(task.id, 'status', e.target.value)}
+                                            >
+                                                <option value="WIP">WIP</option>
+                                                <option value="COMPLETED">Completed</option>
+                                                <option value="MOVING_SLOW">Moving Slow</option>
+                                                <option value="OVERDUE">Overdue</option>
+                                                <option value="PENDING">Pending</option>
+                                                <option value="BLOCKED">Blocked</option>
+                                            </select>
+                                            <div className="mt-1">
+                                                {getStatusBadge(task.status)}
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-500 whitespace-nowrap">
                                             {task.last_updated ? format(new Date(task.last_updated), 'M-d-yyyy') : '-'}
@@ -238,8 +399,20 @@ const Dashboard = () => {
                                         <td className="px-4 py-3 text-[11px] text-gray-600 max-w-xs truncate" title={task.comments}>
                                             {task.comments || '-'}
                                         </td>
-                                        <td className="px-4 py-3 text-[11px] text-gray-600">
-                                            {task.task_health || '-'}
+                                        <td className="px-4 py-3 text-[11px] text-gray-600 whitespace-nowrap">
+                                            <select
+                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                value={task.task_health || ''}
+                                                onChange={(e) => handleUpdateTask(task.id, 'task_health', e.target.value)}
+                                            >
+                                                <option value="ON_TRACK">On Track</option>
+                                                <option value="AT_RISK">At Risk</option>
+                                                <option value="OVERDUE">Overdue</option>
+                                                <option value="NO_DEADLINE">No Deadline</option>
+                                            </select>
+                                            <div className="mt-1">
+                                                {getHealthBadge(task.task_health)}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))

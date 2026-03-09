@@ -19,7 +19,7 @@ body {
   .btn-primary {
     @apply px-4 py-2 bg-primary-600 text-white rounded-lg font-medium hover:bg-primary-700 transition-colors flex items-center gap-2;
   }
-  
+
   .btn-secondary {
     @apply px-4 py-2 bg-white text-gray-700 border border-gray-200 rounded-lg font-medium hover:bg-gray-50 transition-colors flex items-center gap-2;
   }
@@ -49,14 +49,42 @@ body {
   }
 
   .status-in-progress {
-    @apply bg-blue-100 text-blue-600;
+    @apply bg-[#FFF2CC] text-[#BF9000];
   }
 
   .status-completed {
-    @apply bg-emerald-100 text-emerald-600;
+    @apply bg-[#DEF2D6] text-[#38761D];
   }
 
   .status-blocked {
     @apply bg-rose-100 text-rose-600;
+  }
+
+  .status-moving-slow {
+    @apply bg-[#FCE5CD] text-[#783F04];
+  }
+
+  .status-overdue {
+    @apply bg-[#990000] text-white;
+  }
+
+  .status-pending {
+    @apply bg-gray-100 text-gray-600;
+  }
+
+  .health-on-track {
+    @apply bg-emerald-100 text-emerald-700;
+  }
+
+  .health-at-risk {
+    @apply bg-red-100 text-red-700;
+  }
+
+  .health-overdue {
+    @apply bg-orange-100 text-orange-700;
+  }
+
+  .health-no-deadline {
+    @apply bg-blue-100 text-blue-700;
   }
 }
