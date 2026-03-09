@@ -196,7 +196,7 @@ const Dashboard = () => {
                                 tasks.map((task) => (
                                     <tr key={task.id} className="hover:bg-gray-50 transition-colors group">
                                         <td className="px-4 py-3 text-[11px] text-gray-500 whitespace-nowrap">
-                                            {format(new Date(task.date_assigned), 'MM-dd-yyyy')}
+                                            {format(new Date(task.date_assigned), 'M-d-yyyy')}
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
                                             {task.team || '-'}
@@ -227,13 +227,13 @@ const Dashboard = () => {
                                             {getPriorityBadge(task.priority)}
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-500 whitespace-nowrap">
-                                            {task.deadline ? format(new Date(task.deadline), 'MM-dd-yyyy') : '-'}
+                                            {task.deadline ? format(new Date(task.deadline), 'M-d-yyyy') : '-'}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             {getStatusBadge(task.status)}
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-500 whitespace-nowrap">
-                                            {task.last_updated ? format(new Date(task.last_updated), 'MM-dd-yyyy') : '-'}
+                                            {task.last_updated ? format(new Date(task.last_updated), 'M-d-yyyy') : '-'}
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600 max-w-xs truncate" title={task.comments}>
                                             {task.comments || '-'}
