@@ -1,7 +1,42 @@
-venv/
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment variables (Crucial for security)
 .env
+.env.local
+.env.*
+backend/.env
+frontend/.env
+
+# Python (Backend)
+venv/
+env/
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node.js/React (Frontend)
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+.npm
+npm-debug.log*
+
+# Logs
+*.log
+backend.log
+ngrok.log
+
+# IDEs
 .vscode/
 .idea/
-.DS_Store
+*.swp
+*.swo
+
+# Database (if any local sqlite)
+*.sqlite3

@@ -1,4 +1,20 @@
+# ------- Core Framework -------
 fastapi
-uvicorn
+uvicorn[standard]
 python-dotenv
 requests
+
+# ------- Database (PostgreSQL + Async SQLAlchemy) -------
+sqlalchemy[asyncio]>=2.0
+asyncpg
+alembic
+greenlet
+
+# ------- Authentication -------
+passlib[bcrypt]
+python-jose[cryptography]
+bcrypt==4.0.1
+
+# ------- Validation / Utilities -------
+pydantic[email]>=2.0
+python-multipart
