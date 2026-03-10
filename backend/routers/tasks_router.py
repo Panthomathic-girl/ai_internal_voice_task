@@ -56,7 +56,7 @@ router = APIRouter(prefix="/tasks", tags=["Tasks"])
 )
 async def create_task(
     task_data: TaskCreate,
-    current_user: User = Depends(require_role("admin", "leadership")),
+    current_user: User = Depends(require_role("admin", "leadership", "project_manager")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -68,6 +68,10 @@ async def create_task(
     # If assigned_by is not set, default to the current user
     if task_data.assigned_by is None:
         task_data.assigned_by = current_user.id
+
+    # If team is not set, default to the current user's team (unless cross-team)
+    if not task_data.team and current_user.team and current_user.team != "cross-team":
+        task_data.team = current_user.team
 
     service = TaskService(db)
     task = await service.create_task(task_data)

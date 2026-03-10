@@ -34,6 +34,7 @@ class UserRole(str, enum.Enum):
     LEADERSHIP = "leadership"
     ASSIGNEE = "assignee"
     ADMIN = "admin"
+    PROJECT_MANAGER = "project_manager"
 
 
 class User(Base):

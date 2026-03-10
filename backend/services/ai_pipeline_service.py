@@ -52,6 +52,23 @@ class AIPipelineService:
             if os.path.exists(file_path):
                 os.remove(file_path)
 
+    async def process_text_message(self, text: str, sender_telegram_id: int) -> List[Dict[str, Any]]:
+        """
+        Process a plain text message from Telegram.
+        Skips download/transcription — goes directly to LLM extraction.
+        """
+        if not text or len(text.strip()) < 3:
+            return []
+
+        tasks = await self._extract_tasks_with_llm(text, sender_telegram_id)
+
+        # Add the original text as the transcript reference
+        for task in tasks:
+            task["transcript"] = text
+            task["audio_file_url"] = None
+
+        return tasks
+
     def _download_telegram_file(self, file_id: str) -> Optional[str]:
         """Downloads voice note from Telegram and returns local path."""
         url = f"https://api.telegram.org/bot{self.telegram_bot_token}/getFile?file_id={file_id}"
@@ -89,9 +106,11 @@ class AIPipelineService:
         
         # Get list of team members for context
         async with AsyncSessionLocal() as db:
-            result = await db.execute(select(User).where(User.role == UserRole.ASSIGNEE))
-            all_assignees = result.scalars().all()
-            member_names = [f"{u.full_name} (UUID: {u.id})" for u in all_assignees]
+            result = await db.execute(
+                select(User).where(User.role.in_([UserRole.ASSIGNEE, UserRole.PROJECT_MANAGER, UserRole.LEADERSHIP]))
+            )
+            all_members = result.scalars().all()
+            member_names = [f"{u.full_name} (UUID: {u.id})" for u in all_members]
             
             # Find the sender
             result = await db.execute(select(User).where(User.telegram_user_id == sender_id))
@@ -111,6 +130,7 @@ class AIPipelineService:
         3. Priority should be "High", "Medium", or "Low".
         4. task_type MUST be one of: Pre-sales Call/Meeting, RFP, Proposal, Delivery, Escalation, Email Reply, Profile Sourcing, Resource Allocation, Sign off, Contracts, Payment follow up, Kick off Meeting, Client Meeting setup/Invite, Follow up, Project Status, Approach/Plan, Prototype.
         5. deadline MUST be in YYYY-MM-DD format based on Today's Date. If no year is mentioned, use 2026.
+        6. IDENTIFY THE PROJECT/ACCOUNT: Look for project names or client names mentioned (e.g., "for the Comviva project", "work on Cloud App"). Extract this into "account_name" and keep the "task_title" concise.
         
         OUTPUT FORMAT (JSON ONLY):
         {{

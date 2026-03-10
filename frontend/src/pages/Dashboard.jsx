@@ -32,9 +32,21 @@ const Dashboard = () => {
 
     const fetchAllUsers = async () => {
         try {
+            const currentUser = JSON.parse(localStorage.getItem('user'));
             // Fetch all users for dropdowns
             const response = await api.get('/users/', { params: { page_size: 100 } });
-            setMembers(response.data.users);
+            let allUsers = response.data.users;
+
+            // Filter users based on admin team, Saran is visible to everyone
+            if (currentUser && currentUser.role !== 'admin' && currentUser.team !== 'cross-team') {
+                allUsers = allUsers.filter(u =>
+                    u.team === currentUser.team ||
+                    u.team === 'cross-team' ||
+                    u.full_name === 'Saran'
+                );
+            }
+
+            setMembers(allUsers);
         } catch (error) {
             console.error('Error fetching all users:', error);
         }
@@ -294,10 +306,9 @@ const Dashboard = () => {
                                                 onChange={(e) => handleUpdateTask(task.id, 'team', e.target.value)}
                                             >
                                                 <option value="">Select Team</option>
+                                                <option>Saran</option>
                                                 <option>Dina</option>
                                                 <option>Akash</option>
-                                                <option>Surya</option>
-                                                <option>Internal</option>
                                             </select>
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">

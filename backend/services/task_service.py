@@ -103,8 +103,8 @@ class TaskService:
 
         if user.role.value == "assignee":
             query = query.where(Task.assigned_to == user.id)
-        elif user.role.value == "leadership" and user.team != "cross-team":
-            query = query.where(Task.assigned_by == user.id)
+        elif user.team != "cross-team" and user.role.value != "admin":
+            query = query.where(Task.team == user.team)
 
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
@@ -128,16 +128,16 @@ class TaskService:
 
         # ── Data isolation ──
         # Assignees: only see tasks assigned to them
-        # Leadership with team 'cross-team' (Saran): sees ALL tasks
-        # Leadership with specific team (Dinakaran, Akash): sees only tasks they assigned
+        # Project Managers & Team Leadership: see all tasks in their specific team
+        # Admin and cross-team leadership (Saran): see everything
         if current_user:
             if current_user.role.value == "assignee":
                 query = query.where(Task.assigned_to == current_user.id)
                 count_query = count_query.where(Task.assigned_to == current_user.id)
-            elif current_user.role.value == "leadership" and current_user.team != "cross-team":
-                query = query.where(Task.assigned_by == current_user.id)
-                count_query = count_query.where(Task.assigned_by == current_user.id)
-            # Admin and cross-team leadership (Saran) see everything
+            elif current_user.team != "cross-team" and current_user.role.value != "admin":
+                # Filter by user's team if they are team-specific leadership or PM
+                query = query.where(Task.team == current_user.team)
+                count_query = count_query.where(Task.team == current_user.team)
 
         # ── Apply filters ──
         if filters.assigned_to:
@@ -261,12 +261,25 @@ class TaskService:
 
         update_dict = update_data.model_dump(exclude_unset=True)
 
-        # Assignees can only update status and comments
+        # ── Role-based Permission Overrides ──
+        
+        # 1. Assignees can only update status and comments
         if current_user and current_user.role.value == "assignee":
             allowed_fields = {"status", "comments"}
             update_dict = {
                 k: v for k, v in update_dict.items() if k in allowed_fields
             }
+            
+        # 2. Project Managers:
+        # - Full access to tasks created by other PMs
+        # - Restricted access (Status, Health, Comments) to tasks created by Leadership/Admin
+        elif current_user and current_user.role.value == "project_manager":
+            creator_role = task.assigner.role.value if task.assigner else "leadership"
+            if creator_role in ["leadership", "admin"]:
+                allowed_pm_fields = {"status", "comments", "task_health"}
+                update_dict = {
+                    k: v for k, v in update_dict.items() if k in allowed_pm_fields
+                }
 
         # Handle enum conversions
         if "priority" in update_dict and update_dict["priority"] is not None:
@@ -354,8 +367,8 @@ class TaskService:
             if current_user:
                 if current_user.role.value == "assignee":
                     query = query.where(Task.assigned_to == current_user.id)
-                elif current_user.role.value == "leadership" and current_user.team != "cross-team":
-                    query = query.where(Task.assigned_by == current_user.id)
+                elif current_user.team != "cross-team" and current_user.role.value != "admin":
+                    query = query.where(Task.team == current_user.team)
 
             result = await self.db.execute(query)
             summary[status.value] = result.scalar()
@@ -365,8 +378,8 @@ class TaskService:
         if current_user:
             if current_user.role.value == "assignee":
                 total_query = total_query.where(Task.assigned_to == current_user.id)
-            elif current_user.role.value == "leadership" and current_user.team != "cross-team":
-                total_query = total_query.where(Task.assigned_by == current_user.id)
+            elif current_user.team != "cross-team" and current_user.role.value != "admin":
+                total_query = total_query.where(Task.team == current_user.team)
 
         total_result = await self.db.execute(total_query)
         summary["Total"] = total_result.scalar()

@@ -1,6 +1,6 @@
 # ------- Core Framework -------
 fastapi
-uvicorn[standard]
+uvicorn
 python-dotenv
 requests
 

@@ -29,8 +29,19 @@ const CreateTask = () => {
 
     const fetchMembers = async () => {
         try {
-            const response = await api.get('/users/', { params: { role: 'assignee' } });
-            setMembers(response.data.users);
+            const currentUser = JSON.parse(localStorage.getItem('user'));
+            const response = await api.get('/users/', { params: { page_size: 100 } });
+            let allUsers = response.data.users;
+
+            // Filter users based on admin team, Saran is visible to everyone
+            if (currentUser && currentUser.role !== 'admin' && currentUser.team !== 'cross-team') {
+                allUsers = allUsers.filter(u =>
+                    u.team === currentUser.team ||
+                    u.team === 'cross-team' ||
+                    u.full_name === 'Saran'
+                );
+            }
+            setMembers(allUsers);
         } catch (error) {
             console.error('Error fetching members:', error);
         }
@@ -176,10 +187,9 @@ const CreateTask = () => {
                                     onChange={(e) => setFormData({ ...formData, team: e.target.value })}
                                 >
                                     <option value="">Select Team</option>
+                                    <option>Saran</option>
                                     <option>Dina</option>
                                     <option>Akash</option>
-                                    <option>Surya</option>
-                                    <option>Internal</option>
                                 </select>
                             </div>
 

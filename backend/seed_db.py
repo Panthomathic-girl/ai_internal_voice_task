@@ -19,9 +19,9 @@ async def seed_data():
 
         # 1. Create Leadership Users
         leadership_data = [
-            {"full_name": "Saran", "username": "saran", "role": UserRole.LEADERSHIP, "team": "cross-team", "telegram_id": 123456789},
+            {"full_name": "Saran", "username": "saran", "role": UserRole.LEADERSHIP, "team": "cross-team", "telegram_id": 1952503403},
             {"full_name": "Akash KS", "username": "akash", "role": UserRole.LEADERSHIP, "team": "Akash", "telegram_id": 987654321},
-            {"full_name": "Dinakaran", "username": "dina", "role": UserRole.LEADERSHIP, "team": "Dina", "telegram_id": 555555555},
+            {"full_name": "Dinakaran", "username": "dina", "role": UserRole.LEADERSHIP, "team": "Dina", "telegram_id": 1872261349},
         ]
         
         users_map = {}
@@ -30,7 +30,7 @@ async def seed_data():
                 id=uuid.uuid4(),
                 full_name=data["full_name"],
                 username=data["username"],
-                hashed_password=hash_password("Saran@123"), # Default password for all
+                hashed_password=hash_password("Saran@123"), # Default password for all leadership
                 role=data["role"],
                 team=data["team"],
                 telegram_user_id=data["telegram_id"],
@@ -39,23 +39,29 @@ async def seed_data():
             session.add(user)
             users_map[data["full_name"]] = user
 
-        # 2. Create Assignee Users
-        assignee_data = [
-            {"full_name": "Abinash", "username": "abinash", "team": "cross-team", "telegram_id": 111111111},
-            {"full_name": "Venilla", "username": "venilla", "team": "Akash", "telegram_id": 222222222},
-            {"full_name": "Dharun", "username": "dharun", "team": "cross-team", "telegram_id": 333333333},
+        # 2. Create Project Manager / Assignee Users
+        # Based on user's specific categorization
+        pm_data = [
+            # Dina's Project Managers
             {"full_name": "Vikesh", "username": "vikesh", "team": "Dina", "telegram_id": 444444444},
-            {"full_name": "Suganya", "username": "suganya", "team": "Dina", "telegram_id": 666666666},
-            {"full_name": "Ashikha", "username": "ashikha", "team": "Akash", "telegram_id": 777777777},
+            {"full_name": "Abinash", "username": "abinash", "team": "Dina", "telegram_id": 111111111},
+            {"full_name": "Venilla", "username": "venilla", "team": "Dina", "telegram_id": 222222222},
+            {"full_name": "Ashikha", "username": "ashikha", "team": "Dina", "telegram_id": 777777777},
+            
+            # Akash's Project Managers
+            {"full_name": "Suganya", "username": "suganya", "team": "Akash", "telegram_id": 666666666},
+            {"full_name": "Deeshik", "username": "deeshik", "team": "Akash", "telegram_id": 101010101},
+            {"full_name": "Dharun", "username": "dharun", "team": "Akash", "telegram_id": 333333333},
+            {"full_name": "Ibrahim", "username": "ibrahim", "team": "Akash", "telegram_id": 202020202},
         ]
 
-        for data in assignee_data:
+        for data in pm_data:
             user = User(
                 id=uuid.uuid4(),
                 full_name=data["full_name"],
                 username=data["username"],
                 hashed_password=hash_password("User@123"),
-                role=UserRole.ASSIGNEE,
+                role=UserRole.PROJECT_MANAGER, # New role
                 team=data["team"],
                 telegram_user_id=data["telegram_id"],
                 is_active=True
