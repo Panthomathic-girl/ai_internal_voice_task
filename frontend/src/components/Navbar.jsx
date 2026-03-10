@@ -27,20 +27,20 @@ const Navbar = ({ user, onLogout }) => {
                             <Link
                                 to="/"
                                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${isActive('/')
-                                        ? 'bg-primary-600 text-white shadow-lg shadow-primary-200'
-                                        : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
+                                    ? 'bg-primary-600 text-white shadow-lg shadow-primary-200'
+                                    : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
                                     }`}
                             >
                                 <LayoutDashboard size={18} />
                                 Dashboard
                             </Link>
 
-                            {(user?.role === 'leadership' || user?.role === 'admin') && (
+                            {(user?.role === 'leadership' || user?.role === 'admin' || user?.role === 'project_manager') && (
                                 <Link
                                     to="/create-task"
                                     className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${isActive('/create-task')
-                                            ? 'bg-primary-600 text-white shadow-lg shadow-primary-200'
-                                            : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
+                                        ? 'bg-primary-600 text-white shadow-lg shadow-primary-200'
+                                        : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
                                         }`}
                                 >
                                     <PlusCircle size={18} />

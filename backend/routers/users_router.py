@@ -50,7 +50,7 @@ async def list_users(
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(50, ge=1, le=100, description="Items per page"),
-    current_user: User = Depends(require_role("admin", "leadership")),
+    current_user: User = Depends(require_role("admin", "leadership", "project_manager")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -84,7 +84,7 @@ async def list_users(
 )
 async def get_user(
     user_id: uuid.UUID,
-    current_user: User = Depends(require_role("admin", "leadership")),
+    current_user: User = Depends(require_role("admin", "leadership", "project_manager")),
     db: AsyncSession = Depends(get_db),
 ):
     """Retrieve a specific user by their UUID. Admin/Leadership only."""

@@ -101,8 +101,8 @@ class TaskService:
         """
         query = select(Task).where(Task.id == task_id)
 
-        if user.role.value == "assignee":
-            query = query.where(Task.assigned_to == user.id)
+        if user.role.value in ["assignee", "project_manager"]:
+            query = query.where(or_(Task.assigned_to == user.id, Task.assigned_by == user.id))
         elif user.team != "cross-team" and user.role.value != "admin":
             query = query.where(Task.team == user.team)
 
@@ -131,11 +131,15 @@ class TaskService:
         # Project Managers & Team Leadership: see all tasks in their specific team
         # Admin and cross-team leadership (Saran): see everything
         if current_user:
-            if current_user.role.value == "assignee":
-                query = query.where(Task.assigned_to == current_user.id)
-                count_query = count_query.where(Task.assigned_to == current_user.id)
+            if current_user.role.value in ["assignee", "project_manager"]:
+                isolation_filter = or_(
+                    Task.assigned_to == current_user.id,
+                    Task.assigned_by == current_user.id
+                )
+                query = query.where(isolation_filter)
+                count_query = count_query.where(isolation_filter)
             elif current_user.team != "cross-team" and current_user.role.value != "admin":
-                # Filter by user's team if they are team-specific leadership or PM
+                # Filter by user's team if they are team-specific leadership
                 query = query.where(Task.team == current_user.team)
                 count_query = count_query.where(Task.team == current_user.team)
 
@@ -271,11 +275,13 @@ class TaskService:
             }
             
         # 2. Project Managers:
-        # - Full access to tasks created by other PMs
-        # - Restricted access (Status, Health, Comments) to tasks created by Leadership/Admin
+        # - Full access to tasks created by PMs (themselves or others)
+        # - Restricted access (Status, Health, Comments) to tasks created by Leadership/Admin or Bot
         elif current_user and current_user.role.value == "project_manager":
-            creator_role = task.assigner.role.value if task.assigner else "leadership"
-            if creator_role in ["leadership", "admin"]:
+            is_pm_created = task.assigner and task.assigner.role.value == "project_manager"
+            is_bot_created = task.created_by_bot
+            
+            if not is_pm_created or is_bot_created:
                 allowed_pm_fields = {"status", "comments", "task_health"}
                 update_dict = {
                     k: v for k, v in update_dict.items() if k in allowed_pm_fields
@@ -365,8 +371,8 @@ class TaskService:
                 Task.status == status
             )
             if current_user:
-                if current_user.role.value == "assignee":
-                    query = query.where(Task.assigned_to == current_user.id)
+                if current_user.role.value in ["assignee", "project_manager"]:
+                    query = query.where(or_(Task.assigned_to == current_user.id, Task.assigned_by == current_user.id))
                 elif current_user.team != "cross-team" and current_user.role.value != "admin":
                     query = query.where(Task.team == current_user.team)
 
@@ -376,8 +382,8 @@ class TaskService:
         # Total count
         total_query = select(func.count()).select_from(Task)
         if current_user:
-            if current_user.role.value == "assignee":
-                total_query = total_query.where(Task.assigned_to == current_user.id)
+            if current_user.role.value in ["assignee", "project_manager"]:
+                total_query = total_query.where(or_(Task.assigned_to == current_user.id, Task.assigned_by == current_user.id))
             elif current_user.team != "cross-team" and current_user.role.value != "admin":
                 total_query = total_query.where(Task.team == current_user.team)
 

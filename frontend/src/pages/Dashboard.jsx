@@ -23,6 +23,7 @@ const Dashboard = () => {
         status: 'All Statuses'
     });
     const [summary, setSummary] = useState({});
+    const [currentUser] = useState(() => JSON.parse(localStorage.getItem('user')));
 
     useEffect(() => {
         fetchData();
@@ -79,21 +80,43 @@ const Dashboard = () => {
             // Update local state
             setTasks(prevTasks => prevTasks.map(t => {
                 if (t.id === taskId) {
+                    let updatedTask = { ...t, [field]: value };
+
                     if (field === 'assigned_to') {
                         const member = members.find(m => m.id === value);
-                        return { ...t, assigned_to: value, assignee: member };
+                        updatedTask = { ...updatedTask, assignee: member };
                     }
                     if (field === 'assigned_by') {
                         const member = members.find(m => m.id === value);
-                        return { ...t, assigned_by: value, assigner: member };
+                        updatedTask = { ...updatedTask, assigner: member };
                     }
-                    return { ...t, [field]: value };
+
+                    // Update last_updated timestamp on change
+                    updatedTask.last_updated = new Date().toISOString();
+                    return updatedTask;
                 }
                 return t;
             }));
+            fetchSummary(); // Refresh summary if status changed
         } catch (error) {
             console.error(`Error updating task ${field}:`, error);
         }
+    };
+
+    const isEditRestricted = (task) => {
+        // Admins and Leadership have full access
+        if (currentUser.role === 'admin' || currentUser.role === 'leadership') return false;
+
+        // PMs have full access to PM-created manual tasks
+        const isPMCreated = task.assigner?.role === 'project_manager';
+        const isBotCreated = task.created_by_bot;
+
+        if (currentUser.role === 'project_manager') {
+            return !isPMCreated || isBotCreated;
+        }
+
+        // Assignees are restricted to everything except status/comments (enforced by backend)
+        return true;
     };
 
     const fetchSummary = async () => {
@@ -301,7 +324,8 @@ const Dashboard = () => {
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
                                             <select
-                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                disabled={isEditRestricted(task)}
+                                                className={`bg-transparent border-none focus:ring-0 p-0 text-[11px] ${isEditRestricted(task) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                 value={task.team || ''}
                                                 onChange={(e) => handleUpdateTask(task.id, 'team', e.target.value)}
                                             >
@@ -316,7 +340,8 @@ const Dashboard = () => {
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
                                             <select
-                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px] max-w-[100px]"
+                                                disabled={isEditRestricted(task)}
+                                                className={`bg-transparent border-none focus:ring-0 p-0 text-[11px] max-w-[100px] ${isEditRestricted(task) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                 value={task.task_type || ''}
                                                 onChange={(e) => handleUpdateTask(task.id, 'task_type', e.target.value)}
                                             >
@@ -351,11 +376,16 @@ const Dashboard = () => {
                                         </td>
                                         <td className="px-4 py-3 text-[11px] font-semibold text-gray-900">
                                             <select
-                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px] font-semibold"
+                                                disabled={isEditRestricted(task)}
+                                                className={`bg-transparent border-none focus:ring-0 p-0 text-[11px] font-semibold ${isEditRestricted(task) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                 value={task.assigned_to || ''}
                                                 onChange={(e) => handleUpdateTask(task.id, 'assigned_to', e.target.value)}
                                             >
                                                 <option value="">Unassigned</option>
+                                                {/* Fallback for current assignee if not in members list */}
+                                                {task.assigned_to && task.assignee && !members.some(m => m.id === task.assigned_to) && (
+                                                    <option value={task.assigned_to}>{task.assignee.full_name}</option>
+                                                )}
                                                 {members.map(m => (
                                                     <option key={m.id} value={m.id}>{m.full_name}</option>
                                                 ))}
@@ -363,11 +393,16 @@ const Dashboard = () => {
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600">
                                             <select
-                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                disabled={isEditRestricted(task)}
+                                                className={`bg-transparent border-none focus:ring-0 p-0 text-[11px] ${isEditRestricted(task) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                 value={task.assigned_by || ''}
                                                 onChange={(e) => handleUpdateTask(task.id, 'assigned_by', e.target.value)}
                                             >
                                                 <option value="">System</option>
+                                                {/* Fallback for current assigner if not in members list */}
+                                                {task.assigned_by && task.assigner && !members.some(m => m.id === task.assigned_by) && (
+                                                    <option value={task.assigned_by}>{task.assigner.full_name}</option>
+                                                )}
                                                 {members.map(m => (
                                                     <option key={m.id} value={m.id}>{m.full_name}</option>
                                                 ))}
@@ -375,7 +410,8 @@ const Dashboard = () => {
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             <select
-                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                disabled={isEditRestricted(task)}
+                                                className={`bg-transparent border-none focus:ring-0 p-0 text-[11px] ${isEditRestricted(task) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                 value={task.priority}
                                                 onChange={(e) => handleUpdateTask(task.id, 'priority', e.target.value)}
                                             >
@@ -407,12 +443,25 @@ const Dashboard = () => {
                                         <td className="px-4 py-3 text-[11px] text-gray-500 whitespace-nowrap">
                                             {task.last_updated ? format(new Date(task.last_updated), 'M-d-yyyy') : '-'}
                                         </td>
-                                        <td className="px-4 py-3 text-[11px] text-gray-600 max-w-xs truncate" title={task.comments}>
-                                            {task.comments || '-'}
+                                        <td className="px-4 py-3 text-[11px] text-gray-600 max-w-xs">
+                                            <input
+                                                type="text"
+                                                className="bg-transparent border-none focus:ring-1 focus:ring-primary-100 p-1 text-[11px] w-full"
+                                                value={task.comments || ''}
+                                                placeholder="Add comment..."
+                                                onBlur={(e) => handleUpdateTask(task.id, 'comments', e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        handleUpdateTask(task.id, 'comments', e.currentTarget.value);
+                                                        e.currentTarget.blur();
+                                                    }
+                                                }}
+                                            />
                                         </td>
                                         <td className="px-4 py-3 text-[11px] text-gray-600 whitespace-nowrap">
                                             <select
-                                                className="bg-transparent border-none focus:ring-0 p-0 text-[11px]"
+                                                disabled={currentUser.role === 'assignee'}
+                                                className={`bg-transparent border-none focus:ring-0 p-0 text-[11px] ${currentUser.role === 'assignee' ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                 value={task.task_health || ''}
                                                 onChange={(e) => handleUpdateTask(task.id, 'task_health', e.target.value)}
                                             >
