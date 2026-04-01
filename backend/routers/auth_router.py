@@ -94,12 +94,16 @@ async def login(
     service = UserService(db)
 
     # Fetch user
+    print(f"DEBUG: Login attempt for username: '{credentials.username}'")
     user = await service.get_user_by_username(credentials.username)
     if not user:
+        print(f"DEBUG: User '{credentials.username}' not found in DB")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
         )
+    
+    print(f"DEBUG: User found: {user.username}, active: {user.is_active}")
 
     # Check if account is active
     if not user.is_active:
@@ -109,7 +113,9 @@ async def login(
         )
 
     # Verify password
-    if not verify_password(credentials.password, user.hashed_password):
+    is_valid = verify_password(credentials.password, user.hashed_password)
+    print(f"DEBUG: Password verification for '{user.username}': {is_valid}")
+    if not is_valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",

@@ -1,16 +1,20 @@
-from fastapi import APIRouter, Request, Depends
-from pydantic import BaseModel, Field
-from typing import Optional
-import logging
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from difflib import SequenceMatcher
+from datetime import date, datetime
+from typing import Any, Dict, List, Optional
 
-from database.connection import get_db
-from table_models.users import User, UserRole
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+import logging
+import requests
+
 from services.ai_pipeline_service import AIPipelineService
-from services.task_service import TaskService
+from services.doodle360_service import Doodle360Service
 from services.notification_service import NotificationService
-from schemas.tasks import TaskCreate
+from services.telegram_identity_map import (
+    get_telegram_id_for_username,
+    get_username_from_update,
+    normalize_username,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -37,185 +41,225 @@ class TelegramUpdate(BaseModel):
     update_id: int
     message: Optional[Message] = None
 
-# --- Webhook Endpoint ---
+def _pick_best_pm_match(
+    mentioned_pm_name: Optional[str],
+    allotted_pms: List[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    if not mentioned_pm_name:
+        return None
 
-@router.post("/webhook")
-async def telegram_webhook(update: TelegramUpdate, db: AsyncSession = Depends(get_db)):
-    """
-    Handles internal Telegram bot updates.
-    Converts voice notes to tasks automatically.
-    """
+    target = mentioned_pm_name.strip().lower()
+    best_match = None
+    best_score = 0.0
+
+    for pm in allotted_pms:
+        pm_name = (pm.get("pm_name") or pm.get("full_name") or pm.get("name") or "").strip()
+        if not pm_name:
+            continue
+
+        score = SequenceMatcher(None, target, pm_name.lower()).ratio()
+        if target in pm_name.lower():
+            score = max(score, 0.95)
+
+        if score > best_score:
+            best_score = score
+            best_match = pm
+
+    return best_match if best_score >= 0.75 else None
+
+
+def _build_doodle_task_payload(
+    task_data: Dict[str, Any],
+    admin: Dict[str, Any],
+    pm: Dict[str, Any],
+    transcript: Optional[str],
+    audio_file_url: Optional[str],
+) -> Dict[str, Any]:
+    admin_first_name = admin.get("firstName") or ""
+    admin_last_name = admin.get("lastName") or ""
+    admin_full_name = " ".join(part for part in [admin_first_name, admin_last_name] if part).strip()
+    return {
+        "task_title": task_data.get("task_title") or task_data.get("title") or "New Task from AI",
+        "date_assigned": date.today().isoformat(),
+        "team": task_data.get("team") or admin_first_name or "Leadership",
+        "account_name": task_data.get("account_name") or "Testing1",
+        "task_type": task_data.get("task_type") or "Proposal",
+        "task_description": task_data.get("description") or task_data.get("details") or "",
+        "assigned_to": pm.get("pm_name") or pm.get("full_name") or "PM",
+        "assigned_by": admin_full_name or "Admin",
+        "priority": task_data.get("priority") or "High",
+        "deadline": task_data.get("deadline") or date.today().isoformat(),
+        "status": "Pending",
+        "last_updated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "comments": transcript or "",
+        "task_health": "On Track",
+    }
+
+
+async def _process_update(update: TelegramUpdate):
     if not update.message:
         return {"status": "ok"}
 
     sender_telegram_id = update.message.from_user.id
-    
-    # 1. Verify Sender (Must be a registered Leadership user)
-    result = await db.execute(
-        select(User).where(User.telegram_user_id == sender_telegram_id)
-    )
-    user = result.scalar_one_or_none()
+    notif_service = NotificationService()
+    doodle_service = Doodle360Service()
+    ai_service = AIPipelineService()
 
-    if not user or user.role not in [UserRole.LEADERSHIP, UserRole.ADMIN]:
-        print(f"Unauthorized access attempt by Telegram ID: {sender_telegram_id}")
+    # Resolve Telegram username from the update or identity map
+    sender_telegram_username = get_username_from_update(
+        sender_telegram_id,
+        update.message.from_user.username,
+    )
+
+    if not sender_telegram_username:
+        logger.warning(
+            "Telegram user could not be resolved for numeric ID %s",
+            sender_telegram_id,
+        )
         return {"status": "unauthorized"}
 
-    # Derive team name from the sender
-    # Saran's DB team is 'cross-team' (for visibility), but task team should be 'Saran'
-    team_name = user.team if user.team != "cross-team" else user.full_name
-    # 2. Process Voice Message
+    # 1. Verify user via Doodle 360
+    try:
+        admin = doodle_service.verify_telegram_user(sender_telegram_username)
+    except requests.RequestException:
+        notif_service.send_telegram_notification(
+            sender_telegram_id,
+            "❌ There was an error connecting to the verification service. Please try again later."
+        )
+        return {"status": "error", "message": "authorization_lookup_failed"}
+
+    if not admin:
+        logger.warning("Unauthorized access attempt by Telegram ID: %s", sender_telegram_id)
+        notif_service.send_telegram_notification(
+            sender_telegram_id,
+            f"❌ Unauthorized access. Your Telegram account ({sender_telegram_username}) is not recognized by the system."
+        )
+        return {"status": "unauthorized"}
+
+    admin_name = (
+        " ".join(
+            part for part in [admin.get("firstName"), admin.get("lastName")] if part
+        ).strip()
+        or update.message.from_user.first_name
+        or "Admin"
+    )
+
+    # 2. Fetch allotted PMs from Doodle 360
+    try:
+        allotted_pms = doodle_service.get_allotted_pms(sender_telegram_username)
+    except requests.RequestException:
+        notif_service.send_telegram_notification(
+            sender_telegram_id,
+            "❌ I could not verify your allotted PM list right now. Please try again shortly.",
+        )
+        return {"status": "error", "message": "allotted_pms_lookup_failed"}
+
+    if not allotted_pms:
+        notif_service.send_telegram_notification(
+            sender_telegram_id,
+            "⚠️ You don't have any allotted PMs in the system. Please ensure your account is set up correctly."
+        )
+        return {"status": "error", "message": "no_pms_allotted"}
+
     if update.message.voice:
         file_id = update.message.voice.file_id
-        print(f"Processing voice note from {user.full_name}...")
-
-        ai_service = AIPipelineService()
-        task_service = TaskService(db)
-        notif_service = NotificationService()
-
-        try:
-            # AI Magic: Transcript -> JSON
-            extracted_tasks = await ai_service.process_voice_note(file_id, sender_telegram_id)
-            
-            created_count = 0
-            for task_data in extracted_tasks:
-                # Defensive key check and UUID validation
-                title = task_data.get("task_title") or task_data.get("title") or "New Task from Voice"
-                desc = task_data.get("description") or task_data.get("details") or ""
-                assignee_id = task_data.get("assigned_to")
-                
-                if assignee_id:
-                    import uuid
-                    try:
-                        uuid.UUID(str(assignee_id))
-                    except (ValueError, TypeError):
-                        assignee_id = None
-
-                # Validate deadline format (YYYY-MM-DD)
-                deadline_val = task_data.get("deadline")
-                if deadline_val:
-                    try:
-                        from datetime import date
-                        if isinstance(deadline_val, str):
-                            date.fromisoformat(deadline_val)
-                    except ValueError:
-                        deadline_val = None
-                
-                new_task = TaskCreate(
-                    task_title=title,
-                    description=desc,
-                    assigned_to=assignee_id,
-                    assigned_by=user.id,
-                    team=team_name,
-                    priority=task_data.get("priority") or "Medium",
-                    deadline=deadline_val,
-                    account_name=task_data.get("account_name"),
-                    task_type=task_data.get("task_type") or "Follow up",
-                    created_by_bot=True,
-                    transcript=task_data.get("transcript"),
-                    audio_file_url=task_data.get("audio_file_url")
-                )
-
-                # Save to DB (create_task takes only task_data)
-                created_task = await task_service.create_task(new_task)
-                created_count += 1
-
-                # Send Notification to Assignee
-                if created_task.assignee and created_task.assignee.telegram_user_id:
-                    notif_service.notify_assignee(
-                        created_task.assignee.full_name,
-                        created_task.assignee.telegram_user_id,
-                        created_task.task_title,
-                        user.full_name
-                    )
-
-            # Confirm back to Leadership
-            notif_service.confirm_to_leadership(sender_telegram_id, created_count)
-            print(f"Successfully created {created_count} tasks.")
-
-        except Exception as e:
-            logger.error(f"Error in task extraction pipeline: {e}")
-            notif_service.send_telegram_notification(
-                sender_telegram_id, 
-                "❌ Sorry, I encountered an error while processing your voice note. Please try again or create the task manually."
-            )
-
-    # 3. Process Text Message
+        logger.info("Processing voice note from %s", admin_name)
+        extracted_tasks = await ai_service.process_voice_note(file_id, admin_name, allotted_pms)
     elif update.message.text:
         text_content = update.message.text.strip()
-        
-        # Ignore bot commands like /start, /help
         if text_content.startswith("/"):
             return {"status": "ok"}
-        
-        print(f"Processing text message from {user.full_name}: {text_content[:50]}...")
+        logger.info("Processing text message from %s", admin_name)
+        extracted_tasks = await ai_service.process_text_message(text_content, admin_name, allotted_pms)
+    else:
+        return {"status": "ok"}
 
-        ai_service = AIPipelineService()
-        task_service = TaskService(db)
-        notif_service = NotificationService()
+    if not extracted_tasks:
+        notif_service.send_telegram_notification(
+            sender_telegram_id,
+            "❌ I could not identify a task from your message. Please try again with the PM name and task details.",
+        )
+        return {"status": "ok", "created_count": 0}
 
-        try:
-            # AI extraction from text (skips transcription)
-            extracted_tasks = await ai_service.process_text_message(text_content, sender_telegram_id)
+    created_count = 0
+    invalid_pm_found = False
 
-            created_count = 0
-            for task_data in extracted_tasks:
-                title = task_data.get("task_title") or task_data.get("title") or "New Task from Text"
-                desc = task_data.get("description") or task_data.get("details") or ""
-                assignee_id = task_data.get("assigned_to")
-
-                if assignee_id:
-                    import uuid
-                    try:
-                        uuid.UUID(str(assignee_id))
-                    except (ValueError, TypeError):
-                        assignee_id = None
-
-                # Validate deadline format (YYYY-MM-DD)
-                deadline_val = task_data.get("deadline")
-                if deadline_val:
-                    try:
-                        from datetime import date
-                        if isinstance(deadline_val, str):
-                            date.fromisoformat(deadline_val)
-                    except ValueError:
-                        deadline_val = None
-
-                new_task = TaskCreate(
-                    task_title=title,
-                    description=desc,
-                    assigned_to=assignee_id,
-                    assigned_by=user.id,
-                    team=team_name,
-                    priority=task_data.get("priority") or "Medium",
-                    deadline=deadline_val,
-                    account_name=task_data.get("account_name"),
-                    task_type=task_data.get("task_type") or "Follow up",
-                    created_by_bot=True,
-                    transcript=task_data.get("transcript"),
-                    audio_file_url=None
-                )
-
-                created_task = await task_service.create_task(new_task)
-                created_count += 1
-
-                # Send Notification to Assignee
-                if created_task.assignee and created_task.assignee.telegram_user_id:
-                    notif_service.notify_assignee(
-                        created_task.assignee.full_name,
-                        created_task.assignee.telegram_user_id,
-                        created_task.task_title,
-                        user.full_name
-                    )
-
-            # Confirm back to Leadership
-            notif_service.confirm_to_leadership(sender_telegram_id, created_count)
-            print(f"Successfully created {created_count} tasks from text message.")
-
-        except Exception as e:
-            logger.error(f"Error in text task extraction pipeline: {e}")
+    for task_data in extracted_tasks:
+        matched_pm = _pick_best_pm_match(task_data.get("mentioned_pm_name"), allotted_pms)
+        if not matched_pm:
+            invalid_pm_found = True
             notif_service.send_telegram_notification(
                 sender_telegram_id,
-                "❌ Sorry, I encountered an error while processing your text message. Please try again or create the task manually."
+                "The PM you have mentioned is not allotted to you. Please kindly allot tasks to your allotted PM.",
+            )
+            continue
+
+        # Create task in Doodle 360
+        payload = _build_doodle_task_payload(
+            task_data=task_data,
+            admin=admin,
+            pm=matched_pm,
+            transcript=task_data.get("transcript"),
+            audio_file_url=task_data.get("audio_file_url"),
+        )
+        try:
+            doodle_service.create_task([payload])
+        except requests.RequestException:
+            logger.exception("Failed to create task in Doodle 360")
+            notif_service.send_telegram_notification(
+                sender_telegram_id,
+                "❌ I extracted the task, but saving it failed. Please try again in a moment.",
+            )
+            continue
+
+        created_count += 1
+        pm_name = matched_pm.get("pm_name") or matched_pm.get("full_name") or matched_pm.get("name") or "PM"
+        notif_service.send_telegram_notification(
+            sender_telegram_id,
+            f"✅ Task successfully assigned to <b>{pm_name}</b>.",
+        )
+
+
+        pm_telegram_id = get_telegram_id_for_username(
+            matched_pm.get("telegramId") or matched_pm.get("telegram_username")
+        )
+        if pm_telegram_id:
+            notif_service.notify_pm_assignment(
+                pm_name,
+                int(pm_telegram_id),
+                payload["task_title"],
+                admin_name,
+            )
+        else:
+            logger.warning(
+                "No numeric Telegram ID mapping found for PM username %s",
+                matched_pm.get("telegramId") or matched_pm.get("telegram_username"),
             )
 
-    return {"status": "ok"}
+    if created_count:
+        notif_service.confirm_to_leadership(sender_telegram_id, created_count)
+    elif not invalid_pm_found:
+        notif_service.send_telegram_notification(
+            sender_telegram_id,
+            "❌ No task was created from this message.",
+        )
+
+    return {"status": "ok", "created_count": created_count}
+
+
+# --- Webhook Endpoints ---
+
+@router.post("/webhook")
+async def telegram_webhook(update: TelegramUpdate):
+    """
+    Backward-compatible Telegram webhook endpoint.
+    """
+    return await _process_update(update)
+
+
+@router.post("/telegram-webhook")
+async def ai_telegram_webhook(update: TelegramUpdate):
+    """
+    Input API intended for Doodle 360 integration.
+    """
+    return await _process_update(update)

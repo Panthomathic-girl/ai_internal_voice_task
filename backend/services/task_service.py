@@ -96,7 +96,7 @@ class TaskService:
         """
         Fetch a task by ID with user-level access control.
         - Admin and cross-team leadership (Saran): can see all tasks.
-        - Team-specific leadership (Dinakaran, Akash): can see tasks they assigned.
+        - Team-specific leadership (Shalini, Akash): can see tasks they assigned.
         - Assignees: can only see tasks assigned to them.
         """
         query = select(Task).where(Task.id == task_id)
@@ -362,7 +362,7 @@ class TaskService:
         Get task counts by status for dashboard summary cards.
         Respects data isolation:
         - Assignees: see only their own counts.
-        - Team-specific leadership (Dinakaran, Akash): see only tasks they assigned.
+        - Team-specific leadership (Shalini, Akash): see only tasks they assigned.
         - Cross-team leadership (Saran) and Admin: see all.
         """
         summary = {}

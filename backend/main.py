@@ -90,6 +90,7 @@ app.include_router(auth_router)                                     # /auth/*
 app.include_router(users_router)                                    # /users/*
 app.include_router(tasks_router)                                    # /tasks/*
 app.include_router(telegram_router, prefix="/telegram", tags=["Telegram"])  # /telegram/*
+app.include_router(telegram_router, prefix="/ai", tags=["AI Input"])        # /ai/*
 
 
 # ────────────────────────────────────────────

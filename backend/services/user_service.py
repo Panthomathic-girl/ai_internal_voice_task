@@ -77,9 +77,10 @@ class UserService:
         return result.scalar_one_or_none()
 
     async def get_user_by_username(self, username: str) -> Optional[User]:
-        """Fetch a user by their unique username."""
+        """Fetch a user by their unique username (case-insensitive)."""
+        clean_username = username.strip().lower()
         result = await self.db.execute(
-            select(User).where(User.username == username)
+            select(User).where(func.lower(User.username) == clean_username)
         )
         return result.scalar_one_or_none()
 

@@ -21,7 +21,7 @@ async def seed_data():
         leadership_data = [
             {"full_name": "Saran", "username": "saran", "role": UserRole.LEADERSHIP, "team": "cross-team", "telegram_id": 1952503403},
             {"full_name": "Akash KS", "username": "akash", "role": UserRole.LEADERSHIP, "team": "Akash", "telegram_id": 987654321},
-            {"full_name": "Dinakaran", "username": "dina", "role": UserRole.LEADERSHIP, "team": "Dina", "telegram_id": 1872261349},
+            {"full_name": "Dinakaran", "username": "dina", "role": UserRole.LEADERSHIP, "team": "Dina", "telegram_id": 123456789},
         ]
         
         users_map = {}

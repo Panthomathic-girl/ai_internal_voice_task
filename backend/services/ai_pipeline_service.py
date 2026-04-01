@@ -4,20 +4,21 @@ import requests
 import json
 from typing import Optional, List, Dict, Any
 from datetime import date
-from database.connection import AsyncSessionLocal
-from table_models.users import User, UserRole
-from table_models.tasks import TaskPriority, TaskStatus
-from services.user_service import UserService
-from sqlalchemy import select
+from config import settings
 
 logger = logging.getLogger(__name__)
 
 class AIPipelineService:
     def __init__(self):
-        self.groq_api_key = os.getenv("GROQ_API_KEY")
-        self.telegram_bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+        self.groq_api_key = settings.GROQ_API_KEY
+        self.telegram_bot_token = settings.TELEGRAM_BOT_TOKEN
 
-    async def process_voice_note(self, file_id: str, sender_telegram_id: int) -> List[Dict[str, Any]]:
+    async def process_voice_note(
+        self,
+        file_id: str,
+        sender_name: str,
+        allowed_pms: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
         """
         Complete pipeline: 
         1. Download file from Telegram
@@ -39,7 +40,7 @@ class AIPipelineService:
                 return []
 
             # 3. Extract Tasks (Groq LLM)
-            tasks = await self._extract_tasks_with_llm(transcript, sender_telegram_id)
+            tasks = await self._extract_tasks_with_llm(transcript, sender_name, allowed_pms)
             
             # Add transcript reference to each task for audit
             for task in tasks:
@@ -52,7 +53,12 @@ class AIPipelineService:
             if os.path.exists(file_path):
                 os.remove(file_path)
 
-    async def process_text_message(self, text: str, sender_telegram_id: int) -> List[Dict[str, Any]]:
+    async def process_text_message(
+        self,
+        text: str,
+        sender_name: str,
+        allowed_pms: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
         """
         Process a plain text message from Telegram.
         Skips download/transcription — goes directly to LLM extraction.
@@ -60,7 +66,7 @@ class AIPipelineService:
         if not text or len(text.strip()) < 3:
             return []
 
-        tasks = await self._extract_tasks_with_llm(text, sender_telegram_id)
+        tasks = await self._extract_tasks_with_llm(text, sender_name, allowed_pms)
 
         # Add the original text as the transcript reference
         for task in tasks:
@@ -101,44 +107,49 @@ class AIPipelineService:
                 return ""
             return resp.json().get("text", "")
 
-    async def _extract_tasks_with_llm(self, transcript: str, sender_id: int) -> List[Dict[str, Any]]:
+    async def _extract_tasks_with_llm(
+        self,
+        transcript: str,
+        sender_name: str,
+        allowed_pms: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
         """Extracts structured JSON using Groq Llama 3 models."""
-        
-        # Get list of team members for context
-        async with AsyncSessionLocal() as db:
-            result = await db.execute(
-                select(User).where(User.role.in_([UserRole.ASSIGNEE, UserRole.PROJECT_MANAGER, UserRole.LEADERSHIP]))
+        pm_lines = []
+        for pm in allowed_pms:
+            pm_name = pm.get("pm_name") or pm.get("full_name") or pm.get("name") or "Unknown"
+            pm_id = pm.get("doodle_id") or pm.get("id")
+            pm_telegram_username = pm.get("telegramId") or pm.get("telegram_username")
+            pm_lines.append(
+                f"{pm_name} (id: {pm_id}, telegram_username: {pm_telegram_username})"
             )
-            all_members = result.scalars().all()
-            member_names = [f"{u.full_name} (UUID: {u.id})" for u in all_members]
-            
-            # Find the sender
-            result = await db.execute(select(User).where(User.telegram_user_id == sender_id))
-            sender = result.scalar_one_or_none()
-            sender_name = sender.full_name if sender else "Unknown"
 
         prompt = f"""
         Extract tasks from this transcript spoken by {sender_name}.
-        Known Team Members: {', '.join(member_names)}
+        Allowed Project Managers for this admin: {', '.join(pm_lines) if pm_lines else 'None provided'}
         
         Today's Date: {date.today().strftime('%Y-%m-%d')} (Day: {date.today().strftime('%A')})
         Transcript: "{transcript}"
         
         RULES:
-        1. Match assigned_to to the exactly UUID provided in the Known Team Members list.
-        2. If multiple tasks are mentioned, return multiple objects in the "tasks" array.
-        3. Priority should be "High", "Medium", or "Low".
-        4. task_type MUST be one of: Pre-sales Call/Meeting, RFP, Proposal, Delivery, Escalation, Email Reply, Profile Sourcing, Resource Allocation, Sign off, Contracts, Payment follow up, Kick off Meeting, Client Meeting setup/Invite, Follow up, Project Status, Approach/Plan, Prototype.
-        5. deadline MUST be in YYYY-MM-DD format based on Today's Date. If no year is mentioned, use 2026.
-        6. IDENTIFY THE PROJECT/ACCOUNT: Look for project names or client names mentioned (e.g., "for the Comviva project", "work on Cloud App"). Extract this into "account_name" and keep the "task_title" concise.
+        1. Extract the PM name exactly as mentioned in the transcript into "mentioned_pm_name".
+        2. Also return "matched_pm_id", "matched_pm_name", and "matched_pm_telegram_username" only when the mentioned PM clearly matches one person from the Allowed Project Managers list.
+        3. If multiple tasks are mentioned, return multiple objects in the "tasks" array.
+        4. Priority should be "High", "Medium", or "Low".
+        5. task_type MUST be one of: Pre-sales Call/Meeting, RFP, Proposal, Delivery, Escalation, Email Reply, Profile Sourcing, Resource Allocation, Sign off, Contracts, Payment follow up, Kick off Meeting, Client Meeting setup/Invite, Follow up, Project Status, Approach/Plan, Prototype.
+        6. deadline MUST be in YYYY-MM-DD format based on Today's Date. If no year is mentioned, use 2026.
+        7. IDENTIFY THE PROJECT/ACCOUNT: Look for project names or client names mentioned (e.g., "for the Comviva project", "work on Cloud App"). Extract this into "account_name" and keep the "task_title" concise.
+        8. Return null for any PM matching field when the transcript mentions no PM or the match is unclear.
         
         OUTPUT FORMAT (JSON ONLY):
         {{
           "tasks": [
             {{
+              "mentioned_pm_name": "String or null",
+              "matched_pm_id": "String or null",
+              "matched_pm_name": "String or null",
+              "matched_pm_telegram_username": "String or null",
               "task_title": "String",
               "description": "String",
-              "assigned_to": "UUID or null",
               "priority": "High/Medium/Low",
               "deadline": "YYYY-MM-DD or null",
               "account_name": "String or null",
@@ -150,8 +161,11 @@ class AIPipelineService:
 
         if not self.groq_api_key:
             return [{
+                "mentioned_pm_name": None,
+                "matched_pm_id": None,
+                "matched_pm_name": None,
+                "matched_pm_telegram_username": None,
                 "task_title": "Mock Task",
-                "assigned_to": None,
                 "priority": "Medium",
                 "account_name": "Internal"
             }]

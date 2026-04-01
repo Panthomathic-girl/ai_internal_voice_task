@@ -41,7 +41,7 @@ class User(Base):
     """
     Users table — represents all people who interact with the system.
 
-    Leadership users: Saran, Dinakaran, Akash KS — can assign tasks via voice.
+    Leadership users: Saran, Shalini, Akash KS — can assign tasks via voice.
     Assignee users: Team members who receive and execute tasks.
     Admin users: System administrators.
     """

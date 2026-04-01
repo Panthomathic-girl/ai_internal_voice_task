@@ -12,7 +12,7 @@ Maps the product roadmap's task management requirements:
 
 All endpoints enforce role-based data isolation:
 - Admin / Cross-team Leadership (Saran): See all tasks across all teams
-- Team-specific Leadership (Dinakaran, Akash): See only tasks they assigned
+- Team-specific Leadership (Shalini, Akash): See only tasks they assigned
 - Assignees: See only tasks assigned to them
 
 All leadership & admin users can edit/create/delete tasks regardless of visibility.
