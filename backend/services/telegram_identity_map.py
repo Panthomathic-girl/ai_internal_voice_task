@@ -8,6 +8,11 @@ USER_MAPPING: Dict[int, Dict[str, str]] = {
         "full_name": "DinaKaran",
         "telegram_username": "@VermaShalini22",
     },
+    1952503403: {
+        "full_name": "Vikeshkaran P",
+        "telegram_username": "@Suriya_db"
+    },
+
 }
 
 

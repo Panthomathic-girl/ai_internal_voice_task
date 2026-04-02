@@ -220,6 +220,7 @@ async def _process_update(update: TelegramUpdate):
         )
 
 
+        logger.info("DEBUG matched_pm keys/values: %s", matched_pm)
         pm_telegram_id = get_telegram_id_for_username(
             matched_pm.get("telegramId") or matched_pm.get("telegram_username")
         )
