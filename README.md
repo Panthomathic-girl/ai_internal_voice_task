@@ -1,101 +1,66 @@
-# Voice-to-Task AI Automation System — End-to-End Verification Guide
+# Voice-to-Task AI Automation System
 
-This guide provides the complete steps to verify that the system works exactly as defined in the **Product Roadmap**.
+This project is a dedicated AI backend for converting Telegram voice notes and text messages into structured tasks, which are then automatically created in the **Doodle 360** platform.
 
----
+## 🚀 Key Features
+- **Telegram Webhook Integration**: Receives and processes messages directly from a Telegram bot.
+- **AI Processing (Groq)**: Uses Groq Whisper for audio transcription and Llama 3 for intelligent task extraction (Project Manager, Task Details, Priority, etc.).
+- **Doodle 360 Integration**: 
+  - Verifies admin users via Doodle 360 APIs.
+  - Validates if a PM is allotted to the admin before task creation.
+  - Formats and pushes task data to the Doodle 360 Create Task API.
+- **PM Notifications**: Automatically notifies the assigned Project Manager on Telegram when a new task is created.
 
-## 🛠️ Phase 1: Environment & Database
-**1. Start PostgreSQL Service**
-```bash
-brew services start postgresql@17
-```
-**2. Check Records (Optional)**
-Check if the seeded users exist with their Telegram IDs:
-```bash
-/opt/homebrew/opt/postgresql@17/bin/psql -d voice_task_db -c "SELECT full_name, role, telegram_user_id FROM users;"
-```
+## 🛠️ Setup & Installation
 
----
+1. **Environment Configuration**
+   Update the `backend/.env` file with your credentials:
+   ```env
+   GROQ_API_KEY=your_groq_key
+   TELEGRAM_BOT_TOKEN=your_bot_token
+   ```
 
-## 🚀 Phase 2: Start the Services
-You need **three** terminal windows.
+2. **Backend Setup**
+   ```bash
+   # Create and activate virtual environment
+   python3 -m venv venv
+   source venv/bin/activate
 
-### Terminal 1: Backend (FastAPI)
-```bash
-source venv/bin/activate
-cd backend
-python main.py
-```
-*   Wait for: `✅ Database tables created/verified successfully`.
+   # Install dependencies
+   pip install -r requirements.txt
 
-### Terminal 2: Frontend (Dashboard)
-```bash
-cd frontend
-npm run dev
-```
-*   Open [http://localhost:3000](http://localhost:3000)
+   # Start the server
+   cd backend
+   python main.py
+   ```
 
-### Terminal 3: Database UI (pgweb)
-```bash
-pgweb --url "postgres://shalini@localhost:5432/voice_task_db?sslmode=disable"
-```
-*   Open [http://localhost:8081](http://localhost:8081)
+## 🧪 Testing the Webhook
 
----
+You can test the integration by sending a voice note or text message to your Telegram bot.
 
-## 🧪 Phase 3: Testing the Telegram Bot (AI Pipeline)
-Since you are testing locally, you can simulate a Telegram voice note using the **Swagger UI**.
-
+**Alternative: Testing via Swagger UI**
 1.  Open **[http://localhost:8000/docs](http://localhost:8000/docs)**.
-2.  Find the `POST /webhook` endpoint.
-3.  Click **Try it out** and paste this JSON to simulate a voice note from **Saran** (Telegram ID `123456789`):
-```json
-{
-  "update_id": 100,
-  "message": {
-    "message_id": 1,
-    "from": {
-      "id": 123456789,
-      "first_name": "Saran"
-    },
-    "voice": {
-      "file_id": "ABC123MOCK"
+2.  Use the `POST /telegram/webhook` endpoint.
+3.  Payload example (simulating an admin message):
+    ```json
+    {
+      "update_id": 100,
+      "message": {
+        "message_id": 1,
+        "from": {
+          "id": 1952503403,
+          "first_name": "Saran"
+        },
+        "text": "Hi Abinash, please prepare the proposal for Synnect by Friday."
+      }
     }
-  }
-}
-```
-4.  **Click Execute**.
-5.  **What to expect**:
-    *   The backend will use the **AIPipelineService** to "transcribe" and "extract" a task.
-    *   It will automatically create a task in the database.
-    *   Go to your **Dashboard (Port 3000)** and refresh — you will see a new task: **"Prepare Proposal - Synnect"** created by "Saran" and labeled as **"Created by AI"**.
+    ```
 
----
-
-## 📊 Phase 4: Dashboard & Role-Based Testing
-
-### 1. Leadership View (Saran)
-*   **Login**: `saran` / `Saran@123`
-*   **Action**: You can see ALL tasks across all teams. You can use filters to find tasks.
-*   **Create Task**: Click "Create Task" in the menu and manually assign a task to **Vikesh**.
-
-### 2. Assignee View (Vikesh)
-*   **Logout** and **Login**: `vikesh` / `User@123`
-*   **Action**: Vikesh can **only** see tasks assigned to him.
-*   **Restriction**: The "Create Task" button is gone.
-
----
-
-## 📝 Credentials Summary
-| Role | Username | Password | Telegram ID (for bot test) |
-| :--- | :--- | :--- | :--- |
-| **Leadership** | `saran` | `Saran@123` | `123456789` |
-| **Assignee** | `vikesh` | `User@123` | `444444444` |
-
----
-
-## 📁 Technical Roadmap Status
-*   [x] **Phase 3 (AI Pipeline)**: Implemented in `services/ai_pipeline_service.py` (Whisper/LLM integration).
-*   [x] **Phase 4 (Backend)**: FastAPI + PostgreSQL + Alembic completed.
-*   [x] **Phase 5 (Dashboard)**: React + Tailwind + Lucide Icons completed.
-*   [x] **Phase 6 (Notifications)**: Implemented in `services/notification_service.py`.
+## 📂 Project Structure
+- `backend/main.py`: Entry point for the FastAPI server.
+- `backend/telegram_webhook.py`: Main logic for processing Telegram updates.
+- `backend/services/`:
+  - `ai_pipeline_service.py`: Transcription and extraction via Groq.
+  - `doodle360_service.py`: Communication with Doodle 360 APIs.
+  - `notification_service.py`: Telegram notifications.
+  - `telegram_identity_map.py`: Mapping for Telegram IDs and Usernames.
