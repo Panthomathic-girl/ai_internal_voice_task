@@ -20,11 +20,15 @@ class Doodle360Service:
 
     def _headers(self) -> Dict[str, str]:
         headers = {
-            "Content-Type": "application/json",
             "Accept": "application/json",
         }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    def _post_headers(self) -> Dict[str, str]:
+        headers = self._headers()
+        headers["Content-Type"] = "application/json"
         return headers
 
     def _ensure_base_url(self) -> None:
@@ -66,6 +70,21 @@ class Doodle360Service:
             )
             raise
 
+    def get_tasks_list(self) -> List[Dict[str, Any]]:
+        """Fetch all tasks from Doodle 360."""
+        self._ensure_base_url()
+        url = f"{self.base_url}/tasks/list"
+
+        try:
+            response = requests.get(url, headers=self._headers(), timeout=self.timeout)
+            response.raise_for_status()
+            data = response.json()
+            items = data.get("data", data)
+            return items if isinstance(items, list) else []
+        except requests.RequestException as exc:
+            logger.error("Doodle 360 get-tasks-list failed: %s", exc)
+            raise
+
     def create_task(self, payload: List[Dict[str, Any]]) -> Dict[str, Any]:
         self._ensure_base_url()
         url = f"{self.base_url}/tasks/create"
@@ -73,7 +92,7 @@ class Doodle360Service:
         try:
             response = requests.post(
                 url,
-                headers=self._headers(),
+                headers=self._post_headers(),
                 json=payload,
                 timeout=self.timeout,
             )
@@ -83,3 +102,4 @@ class Doodle360Service:
         except requests.RequestException as exc:
             logger.error("Doodle 360 create-task failed: %s", exc)
             raise
+

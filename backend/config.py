@@ -11,7 +11,8 @@ class Settings:
     # Doodle 360 HTTP API
     DOODLE360_BASE_URL = os.getenv(
         "DOODLE360_BASE_URL",
-        "http://doodlebluelive.com:2099/api/v1/open",
+        "https://api.doodle360.in/api/v1/open",
+        # "http://doodlebluelive.com:2099/api/v1/open",
     ).rstrip("/")
     DOODLE360_API_KEY = os.getenv("DOODLE360_API_KEY")
     DOODLE360_TIMEOUT_SECONDS = int(os.getenv("DOODLE360_TIMEOUT_SECONDS", "20"))

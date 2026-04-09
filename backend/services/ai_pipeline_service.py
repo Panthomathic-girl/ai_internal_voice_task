@@ -3,7 +3,7 @@ import logging
 import requests
 import json
 from typing import Optional, List, Dict, Any
-from datetime import date
+from datetime import date, datetime, timedelta
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -123,11 +123,25 @@ class AIPipelineService:
                 f"{pm_name} (id: {pm_id}, telegram_username: {pm_telegram_username})"
             )
 
+        # Pre-compute upcoming dates so the LLM doesn't miscalculate day-of-week
+        today = date.today()
+        now = datetime.now()
+        upcoming_dates = []
+        for i in range(8):
+            d = today + timedelta(days=i)
+            label = "Today" if i == 0 else ("Tomorrow" if i == 1 else d.strftime("%A"))
+            upcoming_dates.append(f"  - {label}: {d.strftime('%Y-%m-%d')} ({d.strftime('%A')})")
+        upcoming_dates_str = "\n".join(upcoming_dates)
+
         prompt = f"""
         Extract tasks from this transcript spoken by {sender_name}.
         Allowed Project Managers for this admin: {', '.join(pm_lines) if pm_lines else 'None provided'}
         
-        Today's Date: {date.today().strftime('%Y-%m-%d')} (Day: {date.today().strftime('%A')})
+        Current Date & Time: {now.strftime('%Y-%m-%d %H:%M:%S')} ({today.strftime('%A')})
+        
+        UPCOMING DATES REFERENCE (use this to resolve day references like "this Friday", "coming Monday", "tomorrow", etc.):
+{upcoming_dates_str}
+        
         Transcript: "{transcript}"
         
         RULES:
@@ -136,9 +150,10 @@ class AIPipelineService:
         3. If multiple tasks are mentioned, return multiple objects in the "tasks" array.
         4. Priority should be "High", "Medium", or "Low".
         5. task_type MUST be one of: Pre-sales Call/Meeting, RFP, Proposal, Delivery, Escalation, Email Reply, Profile Sourcing, Resource Allocation, Sign off, Contracts, Payment follow up, Kick off Meeting, Client Meeting setup/Invite, Follow up, Project Status, Approach/Plan, Prototype.
-        6. deadline MUST be in YYYY-MM-DD format based on Today's Date. If no year is mentioned, use 2026.
-        7. IDENTIFY THE PROJECT/ACCOUNT: Look for project names or client names mentioned (e.g., "for the Comviva project", "work on Cloud App"). Extract this into "account_name" and keep the "task_title" concise.
-        8. Return null for any PM matching field when the transcript mentions no PM or the match is unclear.
+        6. DEADLINE DATE: Use the UPCOMING DATES REFERENCE above to resolve day names. "Coming Friday" or "this Friday" means the NEXT Friday from today. Do NOT guess — use only the reference table.
+        7. DEADLINE TIME: If the user mentions a specific time (e.g., "by 1 pm", "before 3 pm", "at 5:30"), extract it into "deadline_time" in HH:MM:SS (24-hour) format. Examples: "1 pm" = "13:00:00", "9 am" = "09:00:00", "5:30 pm" = "17:30:00". If no time is mentioned, set "deadline_time" to null.
+        8. IDENTIFY THE PROJECT/ACCOUNT: Look for project names or client names mentioned (e.g., "for the Comviva project", "work on Cloud App"). Extract this into "account_name" and keep the "task_title" concise.
+        9. Return null for any PM matching field when the transcript mentions no PM or the match is unclear.
         
         OUTPUT FORMAT (JSON ONLY):
         {{
@@ -152,6 +167,7 @@ class AIPipelineService:
               "description": "String",
               "priority": "High/Medium/Low",
               "deadline": "YYYY-MM-DD or null",
+              "deadline_time": "HH:MM:SS or null",
               "account_name": "String or null",
               "task_type": "One of the types above"
             }}

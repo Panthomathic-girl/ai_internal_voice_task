@@ -1,5 +1,5 @@
 from difflib import SequenceMatcher
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter
@@ -78,19 +78,42 @@ def _build_doodle_task_payload(
     admin_first_name = admin.get("firstName") or ""
     admin_last_name = admin.get("lastName") or ""
     admin_full_name = " ".join(part for part in [admin_first_name, admin_last_name] if part).strip()
+
+    # Use UTC for timestamps sent to the API, as the system adds a +5:30 offset for storage/display
+    now_utc = datetime.utcnow()
+    
+    deadline_date = task_data.get("deadline")
+    deadline_time = task_data.get("deadline_time")
+
+    if deadline_date:
+        if deadline_time:
+            try:
+                # The AI returns HH:MM:SS. We combine it with the date.
+                # Subtract 5:30 to convert target IST time to UTC for the API
+                base_dt = datetime.strptime(f"{deadline_date} {deadline_time}", "%Y-%m-%d %H:%M:%S")
+                adjusted_dt = base_dt - timedelta(hours=5, minutes=30)
+                deadline_raw = adjusted_dt.strftime("%Y-%m-%dT%H:%M:%S")
+            except Exception:
+                deadline_raw = f"{deadline_date}T18:00:00"
+        else:
+            # 18:00 UTC = 23:30 IST
+            deadline_raw = f"{deadline_date}T18:00:00"
+    else:
+        deadline_raw = now_utc.strftime("%Y-%m-%dT%H:%M:%S")
+
     return {
         "task_title": task_data.get("task_title") or task_data.get("title") or "New Task from AI",
-        "date_assigned": date.today().isoformat(),
+        "date_assigned": now_utc.strftime("%Y-%m-%dT%H:%M:%S"),
         "team": task_data.get("team") or admin_first_name or "Leadership",
-        "account_name": task_data.get("account_name") or "Testing1",
+        "account_name": task_data.get("account_name") or "Internal project",
         "task_type": task_data.get("task_type") or "Proposal",
         "task_description": task_data.get("description") or task_data.get("details") or "",
         "assigned_to": pm.get("pm_name") or pm.get("full_name") or "PM",
         "assigned_by": admin_full_name or "Admin",
         "priority": task_data.get("priority") or "High",
-        "deadline": task_data.get("deadline") or date.today().isoformat(),
+        "deadline": deadline_raw,
         "status": "Pending",
-        "last_updated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "last_updated": now_utc.strftime("%Y-%m-%dT%H:%M:%S"),
         "comments": transcript or "",
         "task_health": "On Track",
     }
@@ -113,7 +136,7 @@ async def _process_update(update: TelegramUpdate):
 
     if not sender_telegram_username:
         logger.warning(
-            "Telegram user could not be resolved for numeric ID %s",
+            "Unauthorized user tries to access or send the msg using bot (Telegram ID: %s)",
             sender_telegram_id,
         )
         return {"status": "unauthorized"}
@@ -122,17 +145,17 @@ async def _process_update(update: TelegramUpdate):
     try:
         admin = doodle_service.verify_telegram_user(sender_telegram_username)
     except requests.RequestException:
-        notif_service.send_telegram_notification(
-            sender_telegram_id,
-            "❌ There was an error connecting to the verification service. Please try again later."
+        logger.error(
+            "Unauthorized user attempted to access or send a message via the bot (username: %s). Verification service returned an error",
+            sender_telegram_username,
         )
         return {"status": "error", "message": "authorization_lookup_failed"}
 
     if not admin:
-        logger.warning("Unauthorized access attempt by Telegram ID: %s", sender_telegram_id)
-        notif_service.send_telegram_notification(
+        logger.warning(
+            "Unauthorized user tries to access or send the msg using bot (username: %s, Telegram ID: %s)",
+            sender_telegram_username,
             sender_telegram_id,
-            f"❌ Unauthorized access. Your Telegram account ({sender_telegram_username}) is not recognized by the system."
         )
         return {"status": "unauthorized"}
 
@@ -185,12 +208,28 @@ async def _process_update(update: TelegramUpdate):
     invalid_pm_found = False
 
     for task_data in extracted_tasks:
-        matched_pm = _pick_best_pm_match(task_data.get("mentioned_pm_name"), allotted_pms)
+        # Use a combination of AI's suggested match and our local matcher
+        mentioned_name = task_data.get("mentioned_pm_name")
+        matched_name_ai = task_data.get("matched_pm_name")
+        matched_id_ai = task_data.get("matched_pm_id")
+        
+        # Try finding by ID first (most accurate), then by AI's matched name, then fallback to mentioned name
+        matched_pm = None
+        if matched_id_ai:
+             # Find PM in allotted list by doodle_id
+             matched_pm = next((p for p in allotted_pms if (p.get("doodle_id") == matched_id_ai or p.get("id") == matched_id_ai)), None)
+        
+        if not matched_pm and matched_name_ai:
+            matched_pm = _pick_best_pm_match(matched_name_ai, allotted_pms)
+            
+        if not matched_pm and mentioned_name:
+            matched_pm = _pick_best_pm_match(mentioned_name, allotted_pms)
+
         if not matched_pm:
             invalid_pm_found = True
             notif_service.send_telegram_notification(
                 sender_telegram_id,
-                "The PM you have mentioned is not allotted to you. Please kindly allot tasks to your allotted PM.",
+                f"The PM you mentioned ({mentioned_name or 'Unknown'}) is not allotted to you. Please kindly allot tasks only to PMs in your team.",
             )
             continue
 
@@ -264,3 +303,16 @@ async def ai_telegram_webhook(update: TelegramUpdate):
     Input API intended for Doodle 360 integration.
     """
     return await _process_update(update)
+
+
+@router.get("/tasks")
+async def list_tasks():
+    """
+    Fetch all tasks from Doodle 360.
+    """
+    doodle_service = Doodle360Service()
+    try:
+        tasks = doodle_service.get_tasks_list()
+        return {"status": "ok", "data": tasks}
+    except requests.RequestException:
+        return {"status": "error", "message": "Failed to fetch tasks from Doodle 360"}
