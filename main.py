@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 # Load .env before anything else
 load_dotenv()
 
-from telegram_webhook import router as telegram_router
+from backend.telegram_webhook import router as telegram_router
 
 
 # ────────────────────────────────────────────

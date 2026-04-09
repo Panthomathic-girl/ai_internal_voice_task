@@ -4,7 +4,7 @@ import requests
 import json
 from typing import Optional, List, Dict, Any
 from datetime import date, datetime, timedelta
-from config import settings
+from backend.config import settings
 
 logger = logging.getLogger(__name__)
 

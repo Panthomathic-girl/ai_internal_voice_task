@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 import logging
 import requests
 
-from services.ai_pipeline_service import AIPipelineService
-from services.doodle360_service import Doodle360Service
-from services.notification_service import NotificationService
-from services.telegram_identity_map import (
+from backend.services.ai_pipeline_service import AIPipelineService
+from backend.services.doodle360_service import Doodle360Service
+from backend.services.notification_service import NotificationService
+from backend.services.telegram_identity_map import (
     get_telegram_id_for_username,
     get_username_from_update,
     normalize_username,
