@@ -17,4 +17,4 @@ COPY . .
 EXPOSE 2026
 
 # Run FastAPI app
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "2026"]
+CMD ["uvicorn", "main.py", "--host", "0.0.0.0", "--port", "2026"]
