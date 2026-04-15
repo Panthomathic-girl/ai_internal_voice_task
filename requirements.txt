@@ -5,7 +5,7 @@ python-dotenv
 requests
 
 # ------- AI Services (Google Gemini) -------
-google-generativeai
+google-genai
 
 # ------- Validation / Utilities -------
 pydantic>=2.0
