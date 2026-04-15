@@ -4,6 +4,9 @@ uvicorn
 python-dotenv
 requests
 
+# ------- AI Services (Google Gemini) -------
+google-generativeai
+
 # ------- Validation / Utilities -------
 pydantic>=2.0
 python-multipart
