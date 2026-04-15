@@ -4,14 +4,20 @@ import requests
 import json
 from typing import Optional, List, Dict, Any
 from datetime import date, datetime, timedelta
+
+import google.generativeai as genai
 from backend.config import settings
 
 logger = logging.getLogger(__name__)
 
+
 class AIPipelineService:
     def __init__(self):
-        self.groq_api_key = settings.GROQ_API_KEY
         self.telegram_bot_token = settings.TELEGRAM_BOT_TOKEN
+
+        # Configure Gemini with the API key and model from config
+        genai.configure(api_key=settings.GEMINI_API_KEY)
+        self.model = genai.GenerativeModel(settings.GEMINI_MODEL)
 
     async def process_voice_note(
         self,
@@ -20,10 +26,10 @@ class AIPipelineService:
         allowed_pms: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
         """
-        Complete pipeline: 
+        Complete pipeline:
         1. Download file from Telegram
-        2. Transcribe using Groq (Whisper large v3)
-        3. Extract JSON using Groq (Llama 3)
+        2. Transcribe audio using Gemini (multimodal)
+        3. Extract structured tasks using Gemini
         4. Return list of task objects
         """
         # 1. Download the file
@@ -32,21 +38,21 @@ class AIPipelineService:
             raise ValueError("Failed to download audio from Telegram.")
 
         try:
-            # 2. Transcribe (Groq Whisper)
+            # 2. Transcribe using Gemini's multimodal capability
             transcript = self._transcribe_audio(file_path)
             logger.info(f"Transcript: {transcript}")
 
             if not transcript or len(transcript.strip()) < 2:
                 return []
 
-            # 3. Extract Tasks (Groq LLM)
+            # 3. Extract Tasks using Gemini
             tasks = await self._extract_tasks_with_llm(transcript, sender_name, allowed_pms)
-            
+
             # Add transcript reference to each task for audit
             for task in tasks:
                 task["transcript"] = transcript
                 task["audio_file_url"] = f"https://api.telegram.org/file/bot{self.telegram_bot_token}/{file_id}"
-            
+
             return tasks
         finally:
             # Cleanup
@@ -81,10 +87,10 @@ class AIPipelineService:
         resp = requests.get(url).json()
         if not resp.get("ok"):
             return None
-        
+
         file_path_on_telegram = resp["result"]["file_path"]
         download_url = f"https://api.telegram.org/file/bot{self.telegram_bot_token}/{file_path_on_telegram}"
-        
+
         local_filename = f"/tmp/{file_id}.ogg"
         with requests.get(download_url, stream=True) as r:
             with open(local_filename, 'wb') as f:
@@ -93,19 +99,25 @@ class AIPipelineService:
         return local_filename
 
     def _transcribe_audio(self, file_path: str) -> str:
-        """Transcribes audio using Groq Whisper-large-v3-turbo."""
-        if not self.groq_api_key:
-            return "This is a mock transcript. Please set GROQ_API_KEY in .env. Prepare Synnect proposal for Thursday."
+        """Transcribes audio using Gemini's multimodal capability."""
+        if not settings.GEMINI_API_KEY:
+            return "This is a mock transcript. Please set GEMINI_API_KEY in .env. Prepare Synnect proposal for Thursday."
 
-        url = "https://api.groq.com/openai/v1/audio/transcriptions"
-        headers = {"Authorization": f"Bearer {self.groq_api_key}"}
-        with open(file_path, "rb") as audio:
-            files = {"file": audio, "model": (None, "whisper-large-v3-turbo")}
-            resp = requests.post(url, headers=headers, files=files)
-            if resp.status_code != 200:
-                logger.error(f"Groq Transcription Error: {resp.text}")
-                return ""
-            return resp.json().get("text", "")
+        try:
+            # Upload the audio file to Gemini
+            audio_file = genai.upload_file(path=file_path)
+
+            # Ask Gemini to transcribe/translate the audio into English
+            response = self.model.generate_content(
+                [
+                    "Transcribe this audio accurately into English. If the user speaks in a language other than English (like Hindi, Tamil, etc.), translate it directly into English text. Return ONLY the final English transcript, nothing else.",
+                    audio_file,
+                ]
+            )
+            return response.text.strip()
+        except Exception as e:
+            logger.error(f"Gemini Transcription Error: {e}")
+            return ""
 
     async def _extract_tasks_with_llm(
         self,
@@ -113,7 +125,7 @@ class AIPipelineService:
         sender_name: str,
         allowed_pms: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        """Extracts structured JSON using Groq Llama 3 models."""
+        """Extracts structured JSON using Google Gemini."""
         pm_lines = []
         for pm in allowed_pms:
             pm_name = pm.get("pm_name") or pm.get("full_name") or pm.get("name") or "Unknown"
@@ -175,7 +187,7 @@ class AIPipelineService:
         }}
         """
 
-        if not self.groq_api_key:
+        if not settings.GEMINI_API_KEY:
             return [{
                 "mentioned_pm_name": None,
                 "matched_pm_id": None,
@@ -186,27 +198,18 @@ class AIPipelineService:
                 "account_name": "Internal"
             }]
 
-        url = "https://api.groq.com/openai/v1/chat/completions"
-        headers = {"Authorization": f"Bearer {self.groq_api_key}", "Content-Type": "application/json"}
-        payload = {
-            "model": "llama-3.3-70b-versatile",
-            "messages": [
-                {"role": "system", "content": "You are a task extraction AI. Return ONLY a valid JSON object with the key 'tasks'."},
-                {"role": "user", "content": prompt}
-            ],
-            "response_format": {"type": "json_object"}
-        }
-        
-        resp = requests.post(url, headers=headers, json=payload)
-        if resp.status_code != 200:
-            logger.error(f"Groq LLM Error: {resp.text}")
-            return []
-        
         try:
-            result = resp.json()
-            raw_json = result['choices'][0]['message']['content']
+            # Use Gemini with JSON response format
+            response = self.model.generate_content(
+                prompt,
+                generation_config=genai.types.GenerationConfig(
+                    response_mime_type="application/json",
+                ),
+            )
+
+            raw_json = response.text
             data = json.loads(raw_json)
             return data.get("tasks", [])
         except Exception as e:
-            logger.error(f"Failed to parse Groq response: {e}")
+            logger.error(f"Failed to parse Gemini response: {e}")
             return []
