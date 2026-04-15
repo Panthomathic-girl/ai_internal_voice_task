@@ -5,7 +5,7 @@ import json
 from typing import Optional, List, Dict, Any
 from datetime import date, datetime, timedelta
 
-import google.generativeai as genai
+from google import genai
 from backend.config import settings
 
 logger = logging.getLogger(__name__)
@@ -15,9 +15,9 @@ class AIPipelineService:
     def __init__(self):
         self.telegram_bot_token = settings.TELEGRAM_BOT_TOKEN
 
-        # Configure Gemini with the API key and model from config
-        genai.configure(api_key=settings.GEMINI_API_KEY)
-        self.model = genai.GenerativeModel(settings.GEMINI_MODEL)
+        # Initialize the new Gemini SDK client
+        self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        self.model_name = settings.GEMINI_MODEL
 
     async def process_voice_note(
         self,
@@ -104,15 +104,17 @@ class AIPipelineService:
             return "This is a mock transcript. Please set GEMINI_API_KEY in .env. Prepare Synnect proposal for Thursday."
 
         try:
-            # Upload the audio file to Gemini
-            audio_file = genai.upload_file(path=file_path)
+            # Upload the audio file to Gemini using the new SDK
+            with open(file_path, "rb") as f:
+                audio_bytes = f.read()
 
             # Ask Gemini to transcribe/translate the audio into English
-            response = self.model.generate_content(
-                [
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=[
                     "Transcribe this audio accurately into English. If the user speaks in a language other than English (like Hindi, Tamil, etc.), translate it directly into English text. Return ONLY the final English transcript, nothing else.",
-                    audio_file,
-                ]
+                    {"inline_data": {"data": audio_bytes, "mime_type": "audio/ogg"}},
+                ],
             )
             return response.text.strip()
         except Exception as e:
@@ -199,12 +201,13 @@ class AIPipelineService:
             }]
 
         try:
-            # Use Gemini with JSON response format
-            response = self.model.generate_content(
-                prompt,
-                generation_config=genai.types.GenerationConfig(
-                    response_mime_type="application/json",
-                ),
+            # Use the new Gemini SDK with JSON response configuration
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                },
             )
 
             raw_json = response.text
